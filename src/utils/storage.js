@@ -129,6 +129,8 @@ function normalizeSets(sets) {
         ...(typeof item?.rir === 'number' && Number.isFinite(item.rir) && item.rir >= 0 && item.rir <= 10 ? { rir: item.rir } : {}),
         ...(['warmup', 'work'].includes(item?.setType) ? { setType: item.setType } : {}),
         ...(item?.invalid === true ? { invalid: true } : {}),
+        ...(safeString(item?.variantKey).trim() ? { variantKey: item.variantKey.trim() } : {}),
+        ...(item?.comparisonUncertain === true ? { comparisonUncertain: true } : {}),
         seatHeight: safeString(item?.seatHeight).trim(),
         savedAt: safeString(item?.savedAt),
         ...(['workout', 'correction'].includes(item?.timeSource) ? { timeSource: item.timeSource } : {}),

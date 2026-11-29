@@ -47,7 +47,7 @@ function prescription(scheme, duration, exercise) {
   };
 }
 
-function isWarmup(set) {
+export function isWarmup(set) {
   return set.setType === 'warmup' || (set.setType !== 'work' && warmupNote.test(set.comment || ''));
 }
 
@@ -173,11 +173,11 @@ function seedGoal(goal, history, initialPhase) {
   return { ...goal, load, amounts: goal.amounts.map(() => start) };
 }
 
-function goalSetGroups(entry) {
+function goalSetGroups(entry, atTargetLoad = true) {
   const goal = entry.goal;
   const bilateralTime = goal.duration && goal.perSide;
-  const sets = entry.skipped || goal.load === null ? [] : entry.sets.filter(set =>
-    comparableSet(set, goal) && loadOf(set, goal.mode) === goal.load);
+  const sets = entry.skipped ? [] : entry.sets.filter(set =>
+    comparableSet(set, goal) && (!atTargetLoad || (goal.load !== null && loadOf(set, goal.mode) === goal.load)));
   const groups = bilateralTime ? [[], []] : [sets];
   let nextSide = 0;
   if (bilateralTime) {
@@ -231,7 +231,7 @@ export function getExerciseTabPercent(entry) {
   return Math.min(99, Math.round((credited * 100 + work.percent * work.total) / (slots + work.total)));
 }
 
-export function nextGoalQuantity(entry) {
+export function nextGoalQuantity(entry, side) {
   if (!entry.goal) return null;
   const { groups, nextSide } = goalSetGroups(entry);
   const targets = [...entry.goal.amounts].sort((a, b) => b - a);
@@ -239,7 +239,7 @@ export function nextGoalQuantity(entry) {
     const quantities = sortedQuantities(group, entry.goal);
     return targets.find((target, index) => (quantities[index] || 0) < target);
   });
-  return nextTargets[nextSide] ?? nextTargets.find(value => value !== undefined) ?? targets.at(-1);
+  return nextTargets[side ?? nextSide] ?? nextTargets.find(value => value !== undefined) ?? targets.at(-1);
 }
 
 function samePlan(a, b) {
@@ -389,13 +389,20 @@ export function formatWorkoutGoal(goal) {
 export function formatNextGoalSet(entry) {
   const { goal } = entry;
   const warmup = nextWarmup(entry);
+  const { groups } = goalSetGroups(entry, false);
+  const openSides = groups.map(group => group.length < goal.amounts.length);
+  if (!openSides.includes(true)) {
+    return getGoalProgress(entry).complete ? 'Ziel erreicht ✓' : 'Arbeitssätze erledigt · Ziel verfehlt';
+  }
+  const remainingSide = groups.length === 2 && openSides.includes(false) ? openSides.indexOf(true) : undefined;
+  const sideLabel = remainingSide === undefined ? (goal.perSide ? ' je Seite' : '') : [' links', ' rechts'][remainingSide];
   const load = warmup?.load ?? goal.load;
-  const quantity = warmup?.reps ?? nextGoalQuantity(entry);
+  const quantity = warmup?.reps ?? nextGoalQuantity(entry, remainingSide);
   let weight = '';
   if (goal.mode === 'paired' && load !== null) weight = `2 × ${kg.format(load / 2)} kg × `;
   if (goal.mode === 'normal' && load !== null) weight = `${kg.format(load)} kg × `;
   if (goal.mode === 'bodyweight' && load) weight = `${kg.format(load)} kg Zusatzlast × `;
-  return `${weight}${quantity} ${goal.duration ? 's' : 'Wdh.'}${goal.perSide ? ' je Seite' : ''}${warmup ? ' (Warm-up)' : ''}${load === null ? ' · Gewicht wählen' : ''}`;
+  return `${weight}${quantity} ${goal.duration ? 's' : 'Wdh.'}${sideLabel}${warmup ? ' (Warm-up)' : ''}${load === null ? ' · Gewicht wählen' : ''}`;
 }
 
 export function validWorkoutGoal(goal) {

@@ -298,6 +298,7 @@ test('side plank progresses beyond the old guided range, checking both sides in 
   assert.deepEqual(next.amounts, [42,40]);
   assert.equal(nextGoalQuantity({ ...en, goal:next, sets: [timed(40,'L'),timed(40,'R')] }), 42);
   assert.equal(nextGoalQuantity({ ...en, goal:next, sets: [timed(42,'L'),timed(40,'R')] }), 40);
+  assert.equal(formatNextGoalSet({ ...en, goal: next, sets: [timed(42,'L'),timed(40,'L'),timed(42,'R')] }), '40 s rechts');
   assert.equal(getGoalProgress({ ...en, goal:first, sets:full.map(s => ({...s, comment:'L'})) }).complete, false);
   assert.deepEqual(old.amounts,[30,30]);
 });
@@ -306,6 +307,18 @@ test('warmup-only sessions do not break reserve confirmations', () => {
   const warm = workout('2026-09-15', { ...entry, goal: starting(), sets: [set(20, 8, { setType: 'warmup' })] });
   const atCeiling = day => done(day, { amounts: [9, 9] });
   assert.equal(create([atCeiling('2026-09-12'), warm, atCeiling('2026-09-19')]).load, 42);
+});
+
+test('two recorded work sets below the goal finish the prescription without granting reserve', () => {
+  const goal = { ...starting(), amounts: [8, 7] };
+  const warm = set(20, 8, { setType: 'warmup' });
+  const partial = { goal, sets: [warm, set(40, 7)] };
+  assert.equal(formatNextGoalSet(partial), '40 kg × 8 Wdh.');
+  const miss = { goal, sets: [...partial.sets, set(40, 7)] };
+  assert.equal(formatNextGoalSet(miss), 'Arbeitssätze erledigt · Ziel verfehlt');
+  assert.equal(getGoalProgress(miss).complete, false);
+  assert.equal(formatNextGoalSet({ goal, sets: [set(40, 7), set(30, 8)] }), 'Arbeitssätze erledigt · Ziel verfehlt');
+  assert.equal(formatNextGoalSet({ goal, sets: [warm, set(40, 7), set(40, 8)] }), 'Ziel erreicht ✓');
 });
 
 test('warmups, invalid or wrong loads, and repetitions above one target cannot fill two targets', () => {

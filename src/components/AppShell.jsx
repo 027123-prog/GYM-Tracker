@@ -7,6 +7,7 @@ import AppUpdateNotice from './AppUpdateNotice';
 import AppSettings from './AppSettings';
 import InterfaceIcon from './InterfaceIcon';
 import { calculateWorkoutStats } from '../utils/workout';
+import { getGuidedWorkoutPercent } from '../utils/workoutPresentation';
 
 const displayVersion = `v${__APP_RELEASE__.version}`;
 
@@ -176,13 +177,14 @@ function NewWorkoutControl() {
 
 function ActiveWorkoutControl({ workout, trainingTarget }) {
   const navigate = useNavigate();
-  const { updateWorkoutName, saveWorkoutAsTemplate, completeWorkout, deleteWorkout } = useAppData();
+  const { state, updateWorkoutName, saveWorkoutAsTemplate, completeWorkout, deleteWorkout } = useAppData();
   const [menuOpen, setMenuOpen] = useState(false);
   const [templateSaved, setTemplateSaved] = useState(false);
   const [menuMaxHeight, setMenuMaxHeight] = useState(null);
   const controlRef = useRef(null);
   const menuRef = useRef(null);
   const stats = calculateWorkoutStats(workout);
+  const progress = getGuidedWorkoutPercent(workout, state.templates.find(template => template.id === workout.templateId));
   const canComplete = stats.setCount > 0;
   const usesDefaultName = workout.mode === 'free' && workout.name.trim() === 'Freies Workout';
   const menuId = `active-workout-menu-${workout.id}`;
@@ -246,14 +248,22 @@ function ActiveWorkoutControl({ workout, trainingTarget }) {
 
   return (
     <div ref={controlRef} className="min-w-0 flex-1 md:relative md:max-w-[280px] md:flex-none">
-      <div className="active-workout-shortcut flex min-w-0 items-stretch rounded-sm border border-amber/55 bg-amber-soft">
+      <div className="active-workout-shortcut relative isolate flex min-w-0 items-stretch rounded-sm border border-amber/55 bg-amber-soft">
+        {progress !== null && (
+          <span role="progressbar" aria-label={`Trainingsfortschritt ${workout.name}`}
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
+            className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
+            <span className="block h-full bg-emerald-500/25 transition-[width] motion-reduce:transition-none"
+              style={{ width: `${progress}%` }} />
+          </span>
+        )}
         <Link
           to={trainingTarget}
           className="min-w-0 flex-1 px-2.5 py-1.5 transition hover:bg-amber/10"
           aria-label={`Aktives Workout öffnen: ${workout.name}`}
         >
           <span className="block text-[9px] font-bold uppercase tracking-[0.14em] text-amber-deep">
-            Läuft
+            Läuft{progress !== null && ` · ${progress} %`}
           </span>
           <span className="block truncate text-xs font-bold text-ink sm:text-sm">{workout.name}</span>
         </Link>

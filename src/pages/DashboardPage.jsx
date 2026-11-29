@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAppData } from '../components/AppProvider';
 import BackupControls from '../components/BackupControls';
 import EmptyState from '../components/EmptyState';
+import ModalShell from '../components/ModalShell';
 import WorkoutCard from '../components/WorkoutCard';
 import MuscleMapCard from '../components/muscle/MuscleMapCard';
 import { getDashboardMetrics, PROGRESS_WINDOW_DAYS } from '../utils/dashboardMetrics';
@@ -15,7 +16,7 @@ import {
 const progressFormat = new Intl.NumberFormat('de-DE', {
   style: 'percent',
   signDisplay: 'exceptZero',
-  maximumFractionDigits: 0,
+  maximumFractionDigits: 1,
 });
 
 function formatVolume(value) {
@@ -78,6 +79,7 @@ function isMeaningfulDraft(workout, templates) {
 export default function DashboardPage() {
   const { state, activeWorkoutId } = useAppData();
   const [showAllWorkouts, setShowAllWorkouts] = useState(false);
+  const [showTrend, setShowTrend] = useState(false);
   const [today, setToday] = useState(() => new Date());
   useEffect(() => {
     const nextDay = new Date(today);
@@ -88,7 +90,7 @@ export default function DashboardPage() {
 
   const sortedWorkouts = sortWorkoutsByDate(state.workouts);
   const completedWorkouts = sortedWorkouts.filter((workout) => workout.completedAt);
-  const { daysSinceLastWorkout, progress } = getDashboardMetrics(completedWorkouts, today);
+  const { daysSinceLastWorkout, progress, comparedExercises } = getDashboardMetrics(completedWorkouts, today);
   const visibleWorkouts = showAllWorkouts ? completedWorkouts : completedWorkouts.slice(0, 6);
   const activeWorkout = state.workouts.find(
     (workout) => workout.id === activeWorkoutId && !workout.completedAt,
@@ -142,15 +144,14 @@ export default function DashboardPage() {
         <div className="dashboard-overview-figure">
           <MuscleMapCard exercises={state.exercises} workouts={state.workouts} />
         </div>
-        <div className="metric dashboard-metric dashboard-metric-progress"
-          title={`Mittlere Veränderung der besten Sätze derselben Übungen. Letzte ${PROGRESS_WINDOW_DAYS} Tage gegenüber den ${PROGRESS_WINDOW_DAYS} Tagen davor.`}
-        >
-          <p className="eyebrow">Fortschritt</p>
-          <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+        <button type="button" className="metric dashboard-metric dashboard-metric-progress text-left"
+          aria-haspopup="dialog" onClick={() => setShowTrend(true)}>
+          <span className="eyebrow">Satztrend</span>
+          <span className="mt-1 flex flex-col items-start gap-0.5">
             <span className="dashboard-metric-value font-display font-bold tabular-nums text-ink">{progress === null ? '–' : progressFormat.format(progress)}</span>
-            <span className="text-xs text-muted">{progress === null ? 'Keine Vergleichsdaten' : `${PROGRESS_WINDOW_DAYS} Tage`}</span>
-          </p>
-        </div>
+            <span className="text-[10px] text-muted">{PROGRESS_WINDOW_DAYS} Tage <span aria-hidden="true">ⓘ</span></span>
+          </span>
+        </button>
         <div className="metric dashboard-metric dashboard-metric-recency">
           <p className="eyebrow">Letztes Workout</p>
           <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
@@ -189,6 +190,18 @@ export default function DashboardPage() {
           </p>
         </div>
       </section>
+
+      <ModalShell isOpen={showTrend} onClose={() => setShowTrend(false)} labelledBy="dashboard-trend-title" maxWidth="max-w-md">
+        <div className="space-y-3 p-4">
+          <h2 id="dashboard-trend-title" className="font-display text-lg font-bold">Trend deiner Arbeitssätze</h2>
+          <p className="text-sm">{comparedExercises
+            ? `Die letzten ${PROGRESS_WINDOW_DAYS} Tage im Vergleich zu den ${PROGRESS_WINDOW_DAYS} Tagen davor. Die Anzeige zeigt die mittlere Veränderung (Median) aus ${comparedExercises === 1 ? 'einer vergleichbaren Übung' : `${comparedExercises} vergleichbaren Übungen`}.`
+            : 'Der Vergleich beginnt, sobald für dieselbe Übung in beiden 28-Tage-Zeiträumen abgeschlossene Trainings vorliegen.'}</p>
+          <p className="text-sm">Je Übung zählt das beste Ergebnis aus zwei Arbeitssätzen derselben Einheit. Gibt es in einem Zeitraum nur einzelne Sätze, wird je Zeitraum ein Satz verglichen. Markierte Aufwärmsätze sind ausgenommen.</p>
+          <p className="text-sm">Bei Gewichten zählt Last × Wiederholungen, ohne Gewicht die Wiederholungszahl, bei Halteübungen die Zeit bei gleicher Last. Weniger Wiederholungen können den Wert auch dann senken, wenn du mehr Gewicht bewegst.</p>
+          <button type="button" className="secondary-button" onClick={() => setShowTrend(false)}>Schließen</button>
+        </div>
+      </ModalShell>
 
       <section className="panel overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-4 py-3 sm:px-5">

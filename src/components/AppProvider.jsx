@@ -11,6 +11,7 @@ import { finishWorkoutRecord, resumeWorkoutRecord, setRecordingTime } from '../u
 import { getNewExerciseVariant } from '../utils/muscleAssignments';
 import { applyTrainingPlanImport } from '../utils/trainingPlanImport';
 import { createWorkoutGoal, getGoalProgress, goalAfterSetSave, validWorkoutGoal } from '../utils/workoutGoals';
+import { getReplacementEntryId, snapshotGuidedPlan } from '../utils/workoutPresentation';
 
 const AppContext = createContext(null);
 
@@ -263,7 +264,7 @@ export function AppProvider({ children }) {
       draftStartedAt: null,
       mode: 'template',
       templateId,
-      ...(guided ? { guided: true } : {}),
+      ...(guided ? { guided: true, guidedPlan: snapshotGuidedPlan(templateEntries) } : {}),
       exercises: templateEntries,
     };
 
@@ -390,6 +391,9 @@ export function AppProvider({ children }) {
       }
 
       const nextEntry = createWorkoutEntry(exercise, state.workouts, workout);
+      const template = state.templates.find(item => item.id === workout.templateId);
+      const replacesEntryId = getReplacementEntryId(workout, template, referenceEntryId, nextEntry);
+      if (replacesEntryId) nextEntry.replacesEntryId = replacesEntryId;
       const currentExercises = [...workout.exercises];
 
       if (placement === 'end' || !referenceEntryId) {

@@ -31,6 +31,16 @@ function createMemoryStorage(seed = {}) {
   };
 }
 
+test('preserves set-level comparison exclusions and exercise variants on reload', () => {
+  const input = { workouts: [{ id: 'w1', date: '2026-11-28', exercises: [{
+    id: 'e1', name: 'Rudern', exerciseId: 'row',
+    sets: [{ id: 's1', reps: 8, weight: 40, variantKey: 'neutral', comparisonUncertain: true }],
+  }] }] };
+  const { sets } = normalizeAppState(normalizeAppState(input)).workouts[0].exercises[0];
+  assert.equal(sets[0].variantKey, 'neutral');
+  assert.equal(sets[0].comparisonUncertain, true);
+});
+
 test('coaching plan names lose generated date suffixes while history and custom names stay intact', () => {
   const date = '2026-10-24T18:00:00.000Z';
   const names = ['Trainingsplan A · 12.10.2026', 'Trainingsplan B · 12.10.2026', 'Ganzkörper A · 12.10.2026', 'Ganzkörper A (alt)', 'Wettkampf · 12.10.2026'];

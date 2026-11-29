@@ -1,9 +1,9 @@
-import { getSetRepVolume, isDurationSet, isWeightlessSet } from './setMeasurements';
+import { getSetRepVolume, isDurationSet, parseWeightInput } from './setMeasurements';
 import { getWorkoutDateTimestamp } from './workout';
+import { isWarmup } from './workoutGoals';
 
 const DAY_MS = 86_400_000;
 export const PROGRESS_WINDOW_DAYS = 28;
-const metrics = ['volume', 'reps', 'duration'];
 
 function localDay(timestamp) {
   const date = new Date(timestamp);
@@ -17,18 +17,45 @@ function workoutDay(workout) {
   return /^\d{4}-\d{2}-\d{2}$/.test(workout.date?.trim?.()) ? timestamp / DAY_MS : localDay(timestamp);
 }
 
-function collectBestSets(best, exercises) {
+function comparisonMode(set) {
+  if (set.weightMode && set.weightMode !== 'normal') return set.weightMode;
+  // Older paired sets stored the total kg and a "2x…" expression without a mode.
+  const expression = parseWeightInput(set.weightInput);
+  if (expression?.weightInput?.startsWith('2x') && expression.weight === set.weight) return 'paired';
+  return set.weight ? 'normal' : 'none';
+}
+
+function collectBestSessions(best, exercises) {
   for (const exercise of exercises) {
-    if (exercise.skipped || !exercise.sets?.length) continue;
-    const key = exercise.exerciseId;
-    const scores = best.get(key) ?? { volume: 0, reps: 0, duration: 0 };
+    if (exercise.skipped || exercise.comparisonUncertain || !exercise.sets?.length) continue;
+    const session = new Map();
     for (const set of exercise.sets) {
-      const metric = isDurationSet(set) ? 'duration' : isWeightlessSet(set) || !Number(set.weight) ? 'reps' : 'volume';
-      const value = metric === 'duration' ? Number(set.durationSeconds) : metric === 'reps' ? Number(set.reps) : getSetRepVolume(set);
-      if (Number.isFinite(value) && value > scores[metric]) scores[metric] = value;
+      if (set.invalid || set.comparisonUncertain || isWarmup(set)) continue;
+      const duration = isDurationSet(set);
+      const mode = comparisonMode(set);
+      const metric = duration ? 'duration' : mode === 'none' ? 'reps' : 'volume';
+      const value = duration ? set.durationSeconds : metric === 'reps' ? set.reps : getSetRepVolume(set);
+      if (!Number.isFinite(value) || value <= 0) continue;
+      const key = JSON.stringify([exercise.exerciseId, set.variantKey || exercise.variantKey || '',
+        metric, mode, set.bodyweightFactor ?? null, duration ? (set.addedWeight ?? set.weight ?? 0) : null]);
+      if (!session.has(key)) session.set(key, []);
+      session.get(key).push(value);
     }
-    best.set(key, scores);
+    for (const [key, values] of session) {
+      values.sort((a, b) => b - a);
+      const record = best.get(key) ?? { exerciseId: exercise.exerciseId, single: 0, pair: 0 };
+      record.single = Math.max(record.single, values[0]);
+      if (values.length >= 2) record.pair = Math.max(record.pair, values[0] + values[1]);
+      best.set(key, record);
+    }
   }
+}
+
+function median(values) {
+  if (!values.length) return null;
+  values.sort((a, b) => a - b);
+  const middle = Math.floor(values.length / 2);
+  return values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
 }
 
 export function getDashboardMetrics(workouts, now = new Date()) {
@@ -44,22 +71,20 @@ export function getDashboardMetrics(workouts, now = new Date()) {
     const age = today - day;
     daysSinceLastWorkout = Math.min(daysSinceLastWorkout ?? age, age);
     if (age < PROGRESS_WINDOW_DAYS * 2) {
-      collectBestSets(age < PROGRESS_WINDOW_DAYS ? recent : previous, workout.exercises);
+      collectBestSessions(age < PROGRESS_WINDOW_DAYS ? recent : previous, workout.exercises);
     }
   }
 
-  const changes = [];
-  for (const [exerciseId, current] of recent) {
-    const baseline = previous.get(exerciseId);
+  const changesByExercise = new Map();
+  for (const [key, current] of recent) {
+    const baseline = previous.get(key);
     if (!baseline) continue;
-    const metric = metrics.find((key) => current[key] > 0 && baseline[key] > 0);
-    if (metric) changes.push(current[metric] / baseline[metric] - 1);
+    // Compare the same number of sets. A pair always comes from one workout.
+    const size = current.pair && baseline.pair ? 'pair' : 'single';
+    if (!changesByExercise.has(current.exerciseId)) changesByExercise.set(current.exerciseId, []);
+    changesByExercise.get(current.exerciseId).push(current[size] / baseline[size] - 1);
   }
 
-  changes.sort((a, b) => a - b);
-  const middle = Math.floor(changes.length / 2);
-  const progress = changes.length === 0
-    ? null
-    : changes.length % 2 ? changes[middle] : (changes[middle - 1] + changes[middle]) / 2;
-  return { daysSinceLastWorkout, progress };
+  const progress = median([...changesByExercise.values()].map(median));
+  return { daysSinceLastWorkout, progress, comparedExercises: changesByExercise.size };
 }
