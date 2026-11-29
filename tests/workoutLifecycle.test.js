@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resumeWorkoutRecord } from '../src/utils/workoutLifecycle.js';
+import { finishWorkoutRecord, resumeWorkoutRecord, setRecordingTime } from '../src/utils/workoutLifecycle.js';
+import { formatWorkoutDuration } from '../src/utils/workoutDuration.js';
 import { calculateWorkoutStats } from '../src/utils/workout.js';
 import { normalizeAppState } from '../src/utils/storage.js';
 import {
@@ -46,7 +47,7 @@ function memoryStorage() {
   };
 }
 
-test('Korrigieren opens the same workout and preserves its start, exercises and recorded sets', () => {
+test('Continuing training opens the same workout and preserves its start, exercises and recorded sets', () => {
   const workout = finishedWorkout();
   const original = structuredClone(workout);
   const resumed = resumeWorkoutRecord(workout, resumedAt);
@@ -55,6 +56,30 @@ test('Korrigieren opens the same workout and preserves its start, exercises and 
   assert.deepEqual(workout, original);
   assert.equal(resumed.exercises, workout.exercises);
   assert.deepEqual(calculateWorkoutStats(resumed), calculateWorkoutStats(workout));
+});
+
+test('corrected sets count in statistics without extending the session, including after a backup round trip', () => {
+  const workout = finishedWorkout();
+  const corrected = resumeWorkoutRecord(workout, resumedAt, { correction: true });
+  assert.equal(corrected.completedAt, null);
+  assert.equal(corrected.correctingCompletedAt, finishedAt);
+  const nextDay = '2026-11-10T10:00:00.000Z';
+  const backfill = { id: 'backfill', weight: 15, reps: 6, ...setRecordingTime(corrected, null, nextDay) };
+  const first = corrected.exercises[0];
+  const patched = { ...corrected, exercises: [{ ...first, sets: [...first.sets, backfill] }, corrected.exercises[1]] };
+  const restored = normalizeAppState(JSON.parse(JSON.stringify({ workouts: [patched] }))).workouts[0];
+  assert.equal(restored.correctingCompletedAt, finishedAt);
+  const result = finishWorkoutRecord(restored, nextDay);
+  assert.equal(result.completedAt, finishedAt);
+  assert.equal(result.updatedAt, nextDay);
+  assert.ok(!Object.hasOwn(result, 'correctingCompletedAt'));
+  assert.equal(calculateWorkoutStats(result).setCount, calculateWorkoutStats(workout).setCount + 1);
+  assert.equal(formatWorkoutDuration(result), formatWorkoutDuration(workout));
+  const storedSet = result.exercises[0].sets.at(-1);
+  assert.deepEqual(setRecordingTime(result, storedSet, resumedAt), { savedAt: nextDay, timeSource: 'correction' });
+  assert.equal(setRecordingTime(result, null, nextDay).timeSource, 'correction');
+  assert.equal(setRecordingTime(resumeWorkoutRecord(result, nextDay), null, nextDay).timeSource, 'workout');
+  assert.deepEqual(setRecordingTime(corrected, first.sets[0], nextDay), { savedAt: first.sets[0].savedAt });
 });
 
 test('Resuming an imported workout supplies a draft marker and survives storage normalization', () => {

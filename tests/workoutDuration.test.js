@@ -35,3 +35,28 @@ test('duration needs two timed sets and keeps the measured gap when no block is 
   assert.equal(formatWorkoutDuration(workout(['2026-11-22T09:00:00Z', '2026-11-22T10:00:00Z'])), '1 h 5 min');
   assert.equal(formatWorkoutDuration(workout(['2026-11-22T09:00:00Z', '2026-11-22T09:00:49Z'])), '5 min');
 });
+
+test('legacy corrections recorded together the next day leave the original workout time intact', () => {
+  const entry = workout(['2026-03-03T20:02:00Z', '2026-03-03T20:27:00Z'],
+    ['2026-03-04T12:00:00Z', '2026-03-04T12:01:00Z', '2026-03-04T12:02:00Z']);
+  entry.draftStartedAt = '2026-03-03T20:02:00Z';
+  entry.completedAt = '2026-03-04T12:05:00Z'; // The old correction flow overwrote the finish time.
+  assert.equal(formatWorkoutDuration(entry), '30 min');
+  assert.equal(entry.exercises[1].sets.length, 3);
+  entry.exercises[0].sets.pop();
+  assert.equal(formatWorkoutDuration(entry), '–');
+});
+
+test('short workouts across midnight count in full and a retained completion cuts off later legacy edits', () => {
+  const entry = workout(['2026-03-03T23:42:00Z', '2026-03-04T00:02:00Z',
+    '2026-03-04T00:40:00Z', '2026-03-04T00:41:00Z']);
+  entry.completedAt = '2026-03-04T00:04:00Z';
+  assert.equal(formatWorkoutDuration(entry), '25 min');
+});
+
+test('explicitly recorded training can span multiple blocks without triggering the legacy correction heuristic', () => {
+  const entry = workout(['2026-03-03T08:00:00Z', '2026-03-03T08:05:00Z',
+    '2026-03-03T16:00:00Z', '2026-03-03T16:15:00Z']);
+  entry.exercises[0].sets.forEach(item => { item.timeSource = 'workout'; });
+  assert.equal(formatWorkoutDuration(entry), '8 h 20 min');
+});

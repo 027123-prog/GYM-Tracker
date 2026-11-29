@@ -131,6 +131,7 @@ function normalizeSets(sets) {
         ...(item?.invalid === true ? { invalid: true } : {}),
         seatHeight: safeString(item?.seatHeight).trim(),
         savedAt: safeString(item?.savedAt),
+        ...(['workout', 'correction'].includes(item?.timeSource) ? { timeSource: item.timeSource } : {}),
         ...(effectiveBodyweight !== null
           ? {
               weightMode: 'bodyweight',
@@ -419,7 +420,7 @@ export function createBackupPayload(state) {
 
   return {
     app: 'hardgainwaf',
-    appVersion: typeof __APP_RELEASE__ === 'undefined' ? '2.25.2' : __APP_RELEASE__.version,
+    appVersion: typeof __APP_RELEASE__ === 'undefined' ? '2.25.3' : __APP_RELEASE__.version,
     storageKey: STORAGE_KEY,
     storageVersion: STORAGE_VERSION,
     exportedAt: new Date().toISOString(),

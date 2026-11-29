@@ -7,7 +7,7 @@ import { prepareSetValues } from '../utils/setMeasurements';
 import { updateTemplateRecord } from '../utils/templateEditing';
 import { moveWorkoutExerciseRecord } from '../utils/workoutEditing';
 import { clearStoredActiveWorkoutId, readStoredActiveWorkoutId, storeActiveWorkoutId } from '../utils/workoutNavigation';
-import { resumeWorkoutRecord } from '../utils/workoutLifecycle';
+import { finishWorkoutRecord, resumeWorkoutRecord, setRecordingTime } from '../utils/workoutLifecycle';
 import { getNewExerciseVariant } from '../utils/muscleAssignments';
 import { applyTrainingPlanImport } from '../utils/trainingPlanImport';
 import { createWorkoutGoal, getGoalProgress, goalAfterSetSave, validWorkoutGoal } from '../utils/workoutGoals';
@@ -551,7 +551,7 @@ export function AppProvider({ children }) {
             ...(['work', 'warmup'].includes(payload.setType) ? { setType: payload.setType } : {}),
             comment: payload.comment?.trim() ?? '',
             seatHeight: existingSet?.seatHeight ?? '',
-            savedAt: existingSet ? (existingSet.savedAt ?? '') : new Date().toISOString(),
+            ...setRecordingTime(workout, existingSet, new Date().toISOString()),
           };
           savedSetId = nextSet.id;
 
@@ -590,7 +590,7 @@ export function AppProvider({ children }) {
     }));
   }
 
-  function resumeWorkout(workoutId) {
+  function resumeWorkout(workoutId, options) {
     if (!state.workouts.some((workout) => workout.id === workoutId)) {
       return false;
     }
@@ -599,7 +599,7 @@ export function AppProvider({ children }) {
     setState((current) => ({
       ...current,
       workouts: current.workouts.map((workout) =>
-        workout.id === workoutId ? resumeWorkoutRecord(workout, resumedAt) : workout,
+        workout.id === workoutId ? resumeWorkoutRecord(workout, resumedAt, options) : workout,
       ),
     }));
     activateWorkout(workoutId);
@@ -611,11 +611,7 @@ export function AppProvider({ children }) {
 
     const nextWorkouts = state.workouts.map((workout) =>
       workout.id === workoutId
-        ? {
-            ...workout,
-            completedAt: workout.completedAt || completedAt,
-            updatedAt: completedAt,
-          }
+        ? finishWorkoutRecord(workout, completedAt)
         : workout,
     );
 

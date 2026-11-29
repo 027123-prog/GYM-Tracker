@@ -55,7 +55,7 @@ export default function WorkoutDetailPage() {
           <button
             type="button"
             onClick={() => {
-              if (resumeWorkout(workout.id)) navigate(`/workouts/${workout.id}/edit`);
+              if (resumeWorkout(workout.id, { correction: Boolean(workout.completedAt) })) navigate(`/workouts/${workout.id}/edit`);
             }}
             className="action-button"
           >
