@@ -87,9 +87,11 @@ export default function WorkoutGoal({ exercise, settings, onChange }) {
             <p className="text-xs text-muted">{goal.scheme || `Bereich ${goal.min}–${goal.max} ${goal.duration ? 'Sekunden' : 'Wdh.'}`}</p>
             <details className="text-xs text-muted">
               <summary className="cursor-pointer">Wann steigt mein Ziel?</summary>
-              <p className="mt-1">Wenn du dein Ziel {goal.confirmations === 1 ? 'einmal' : `an ${goal.confirmations} Trainingstagen`} sauber mit Reserve bestätigst, steigt ein Satz um {goal.duration ? '2 Sekunden' : '1 Wiederholung'}.
+              <p className="mt-1">{goal.duration
+                ? 'Bestätigst du dein Ziel an zwei Trainingstagen sauber mit Reserve, steigt die Zielzeit in einem Satz um 2 Sekunden.'
+                : 'Erreichst du alle Arbeitssätze und bestätigst die Reserve, steigt beim nächsten Training das Ziel für einen Satz um eine Wiederholung. Das geht so weiter, bis alle Sätze die Obergrenze erreichen.'}
                 {' '}{goal.progressByTime ? 'Beide Seiten haben dieselbe Zielzeit. Gesteigert wird die Haltedauer.' : goal.duration || goal.mode === 'none' || (goal.mode === 'bodyweight' && settings?.loadType !== 'bodyweight-added') ? 'Am oberen Ende bleibt das Ziel stehen.'
-                  : `Bestätigst du alle Sätze bei ${goal.max} an ${goal.weightConfirmations ?? goal.confirmations} Trainingstagen, folgt eine passende Gewichtsstufe. Dann startet jeder Arbeitssatz wieder mit ${goal.min} Wiederholungen.`}</p>
+                  : `Bestätigst du alle Sätze bei ${goal.max} an zwei Trainingstagen, folgt die nächste passende Gewichtsstufe, sofern sie verfügbar ist. Dann startet jeder Arbeitssatz wieder mit ${goal.min} Wiederholungen.`}</p>
             </details>
           </>}
       </div>

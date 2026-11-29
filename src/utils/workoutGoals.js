@@ -332,7 +332,6 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
   const mode = type.startsWith('bodyweight') ? 'bodyweight' : type;
   const progressByTime = duration && ['none', 'bodyweight'].includes(type)
     && /^(?:side[ -]?planks?|seitst(?:ü|ue)tz)$/i.test(exercise.name?.trim());
-  const slow = exerciseRange(exercise)[0] === 5;
   const goal = {
     mode, duration, scheme, variant: entry.variantKey || '', perSide: plan.perSide,
     factor: mode === 'bodyweight' ? (exercise.settings?.bodyweightPercent || 100) / 100 : null,
@@ -342,7 +341,7 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
       progressByTime: true, perSide: true, min: 1, max: 86400, amounts: [40, 40],
       scheme: ['2 Haltesätze je Seite', ...scheme.split('·').slice(1).map(part => part.trim())].join(' · '),
     } : {}),
-    confirmations: slow && !duration ? 1 : 2, weightConfirmations: 2, confirmed: false,
+    confirmations: duration ? 2 : 1, weightConfirmations: 2, confirmed: false,
   };
   const scoped = history.filter(h => (h.templateId || '') === (templateId || ''));
   const start = exercise.guidedStart;

@@ -50,22 +50,23 @@ test('seed uses repeated loads across recent comparable workout days and ignores
   assert.equal(create([training('2026-07-01', 90, 8)]).load, null);
 });
 
-test('only consecutive confirmed completions on distinct days advance one set, without changing old goals', () => {
-  const first = done('2026-09-12');
-  const second = done('2026-09-19');
-  assert.deepEqual(create([first]).amounts, [6, 6]);
-  assert.deepEqual(create([first, first]).amounts, [6, 6]);
-  assert.deepEqual(create([first, second]).amounts, [7, 6]);
-  assert.deepEqual(first.exercises[0].goal.amounts, [6, 6]);
+test('each confirmed workout advances one set even when the saved goal required two confirmations', () => {
+  const first = done('2026-09-12', { amounts: [7, 7], confirmations: 2 });
+  const snapshot = structuredClone(first);
+  const next = create([first]);
+  assert.deepEqual([next.load, next.amounts, next.confirmations, next.confirmed], [40, [8, 7], 1, false]);
+  const second = done('2026-09-19', { ...next, confirmed: true });
+  assert.deepEqual(create([first, second]).amounts, [8, 8]);
+  assert.deepEqual(first, snapshot);
   for (const stop of [
-    done('2026-09-15', { confirmed: false }),
-    workout('2026-09-15', { ...entry, sets: [set(40, 5)], goal: first.exercises[0].goal }),
-  ]) assert.deepEqual(create([first, stop, second]).amounts, [6, 6]);
+    done('2026-09-19', { ...next, confirmed: false }),
+    workout('2026-09-19', { ...entry, sets: [set(40, 8), set(40, 6)], goal: second.exercises[0].goal }),
+  ]) assert.deepEqual(create([first, stop]).amounts, [8, 7]);
   const secondPlan = { ...second, templateId: 'B' };
-  assert.deepEqual(create([first, secondPlan]).amounts, [6, 6]);
+  assert.deepEqual(create([first, secondPlan]).amounts, [8, 7]);
   const freeDay = workout('2026-09-16', { ...entry, sets: [set(40, 15)] });
   const skipped = workout('2026-09-17', { ...entry, goal: starting(), sets: [] });
-  assert.deepEqual(create([first, freeDay, skipped, second]).amounts, [7, 6]);
+  assert.deepEqual(create([first, freeDay, skipped]).amounts, [8, 7]);
 });
 
 test('a personal start sets only the first guided target, with no earned progress or reserve', () => {
@@ -116,15 +117,15 @@ test('a dated start replaces earlier targets, retaining warmups and counting onl
     ...goal.amounts.map(reps => set(goal.load, reps, { weightMode: 'paired' })),
   ] });
   const history = [logged('2026-09-05', previous)];
-  assert.deepEqual(goalOn('2026-09-12', history).amounts, [8, 8]);
+  assert.deepEqual(goalOn('2026-09-12', history).amounts, [9, 8]);
   const first = goalOn('2026-09-15', history);
   assert.deepEqual([first.load, first.amounts, first.confirmed, first.warmups],
     [32, [6, 6], false, [{ load: 16, reps: 7 }]]);
   // Even an identical target completed before the start date earns no confirmation towards it.
-  history.push(logged('2026-09-14', first), logged('2026-09-16', first));
-  assert.deepEqual(goalOn('2026-09-18', history).amounts, [6, 6]);
-  history.push(logged('2026-09-20', first));
-  assert.deepEqual(goalOn('2026-09-22', history).amounts, [7, 6]);
+  history.push(logged('2026-09-14', first));
+  assert.deepEqual(goalOn('2026-09-15', history).amounts, [6, 6]);
+  history.push(logged('2026-09-16', first));
+  assert.deepEqual(goalOn('2026-09-18', history).amounts, [7, 6]);
   assert.deepEqual(history[0].exercises[0].goal, previous);
 });
 
@@ -137,6 +138,7 @@ test('a timed personal start uses seconds and preserves the unilateral side-plan
   assert.deepEqual([first.duration, first.perSide, first.amounts, first.confirmed], [true, false, [42, 42], false]);
   const logged = day => workout(day, { ...timedEntry, goal: { ...first, confirmed: true }, sets: Array.from({ length: 2 },
     () => ({ measurementType: 'duration', weightMode: 'none', durationSeconds: 42 })) });
+  assert.deepEqual(create([logged('2026-09-11')], timed, timedEntry).amounts, [42, 42]);
   assert.deepEqual(create([logged('2026-09-11'), logged('2026-09-21')], timed, timedEntry).amounts, [44, 42]);
   const side = create([], { ...timed, name: 'Side Plank' }, timedEntry);
   assert.deepEqual([side.perSide, side.amounts], [true, [40, 40]]);
@@ -146,6 +148,9 @@ test('a timed personal start uses seconds and preserves the unilateral side-plan
 
 test('at the ceiling the smallest suitable load restarts the range; larger machine steps are held', () => {
   const history = ['2026-09-12', '2026-09-19'].map(day => done(day, { amounts: [9, 9] }));
+  assert.equal(create([history[0], history[0]]).load, 40);
+  const unconfirmed = done('2026-09-15', { amounts: [9, 9], confirmed: false });
+  assert.equal(create([...history, unconfirmed]).load, 40);
   const next = create(history);
   assert.deepEqual([next.load, next.amounts, next.step], [42, [6, 6], 'weight']);
   const held = create(history, { ...exercise, weightOptions: [45] });
@@ -299,7 +304,8 @@ test('side plank progresses beyond the old guided range, checking both sides in 
 
 test('warmup-only sessions do not break reserve confirmations', () => {
   const warm = workout('2026-09-15', { ...entry, goal: starting(), sets: [set(20, 8, { setType: 'warmup' })] });
-  assert.deepEqual(create([done('2026-09-12'), warm, done('2026-09-19')]).amounts, [7, 6]);
+  const atCeiling = day => done(day, { amounts: [9, 9] });
+  assert.equal(create([atCeiling('2026-09-12'), warm, atCeiling('2026-09-19')]).load, 42);
 });
 
 test('warmups, invalid or wrong loads, and repetitions above one target cannot fill two targets', () => {
