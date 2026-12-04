@@ -10,7 +10,7 @@ import { clearStoredActiveWorkoutId, readStoredActiveWorkoutId, storeActiveWorko
 import { finishWorkoutRecord, resumeWorkoutRecord, setRecordingTime } from '../utils/workoutLifecycle';
 import { getNewExerciseVariant } from '../utils/muscleAssignments';
 import { applyTrainingPlanImport } from '../utils/trainingPlanImport';
-import { createWorkoutGoal, getGoalProgress, goalAfterSetSave, validWorkoutGoal } from '../utils/workoutGoals';
+import { createWorkoutGoal, goalAfterSetSave, validWorkoutGoal } from '../utils/workoutGoals';
 import { getReplacementEntryId, snapshotGuidedPlan } from '../utils/workoutPresentation';
 
 const AppContext = createContext(null);
@@ -436,7 +436,6 @@ export function AppProvider({ children }) {
           if (entry.id !== entryId || !entry.goal) return entry;
           const goal = { ...entry.goal, ...changes };
           if (!validWorkoutGoal(goal)) return entry;
-          if (changes.confirmed && !getGoalProgress({ ...entry, goal }).complete) return entry;
           return { ...entry, goal };
         }),
       })),
@@ -613,13 +612,10 @@ export function AppProvider({ children }) {
   function completeWorkout(workoutId) {
     const completedAt = new Date().toISOString();
 
-    const nextWorkouts = state.workouts.map((workout) =>
-      workout.id === workoutId
-        ? finishWorkoutRecord(workout, completedAt)
-        : workout,
-    );
-
-    setWorkouts(nextWorkouts);
+    setState(current => ({
+      ...current,
+      workouts: current.workouts.map(workout => workout.id === workoutId ? finishWorkoutRecord(workout, completedAt) : workout),
+    }));
     if (pendingFreeWorkoutIdRef.current === workoutId) {
       pendingFreeWorkoutIdRef.current = null;
     }

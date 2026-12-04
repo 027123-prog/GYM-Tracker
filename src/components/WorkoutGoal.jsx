@@ -59,17 +59,11 @@ export default function WorkoutGoal({ exercise, settings, onChange }) {
     : onChange ? formatNextGoalSet(exercise) : `${achieved}/${total} Zielsätze erreicht`;
   return (
     <section aria-label="Trainingsziel" className="bg-surface-raised px-3 py-2 text-sm">
-      <div className="flex flex-wrap items-center gap-x-4">
-        <button type="button" aria-expanded={expanded} aria-controls={detailsId}
-          onClick={() => setExpanded(value => !value)} className="flex min-h-9 items-center gap-1.5 text-left font-semibold text-sage">
-          <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-          <span aria-live="polite">{nextAction}</span>
-        </button>
-        {onChange && complete && <label className="flex min-h-10 cursor-pointer items-center gap-2 font-semibold">
-          <input type="checkbox" checked={goal.confirmed} onChange={e => onChange({ confirmed: e.target.checked })} />
-          Sauber und mit Reserve geschafft
-        </label>}
-      </div>
+      <button type="button" aria-expanded={expanded} aria-controls={detailsId}
+        onClick={() => setExpanded(value => !value)} className="flex min-h-9 items-center gap-1.5 text-left font-semibold text-sage">
+        <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+        <span aria-live="polite">{nextAction}</span>
+      </button>
       <div id={detailsId} hidden={!expanded} className="mt-2 space-y-2">
           <p><strong>{formatWorkoutGoal(goal)}</strong> · {achieved}/{total} Zielsätze</p>
           {onChange && <>
@@ -88,10 +82,10 @@ export default function WorkoutGoal({ exercise, settings, onChange }) {
             <details className="text-xs text-muted">
               <summary className="cursor-pointer">Wann steigt mein Ziel?</summary>
               <p className="mt-1">{goal.duration
-                ? 'Bestätigst du dein Ziel an zwei Trainingstagen sauber mit Reserve, steigt die Zielzeit in einem Satz um 2 Sekunden.'
-                : 'Erreichst du alle Arbeitssätze und bestätigst die Reserve, steigt beim nächsten Training das Ziel für einen Satz um eine Wiederholung. Das geht so weiter, bis alle Sätze die Obergrenze erreichen.'}
+                ? 'Erreichst du dein Ziel an zwei Trainingstagen, steigt die Zielzeit in einem Satz um 2 Sekunden.'
+                : 'Erreichst du alle Arbeitssätze, steigt beim nächsten Training das Ziel für einen Satz um eine Wiederholung. Das geht so weiter, bis alle Sätze die Obergrenze erreichen.'}
                 {' '}{goal.progressByTime ? 'Beide Seiten haben dieselbe Zielzeit. Gesteigert wird die Haltedauer.' : goal.duration || goal.mode === 'none' || (goal.mode === 'bodyweight' && settings?.loadType !== 'bodyweight-added') ? 'Am oberen Ende bleibt das Ziel stehen.'
-                  : `Bestätigst du alle Sätze bei ${goal.max} an zwei Trainingstagen, folgt die nächste passende Gewichtsstufe, sofern sie verfügbar ist. Dann startet jeder Arbeitssatz wieder mit ${goal.min} Wiederholungen.`}</p>
+                  : `Schaffst du alle Sätze bei ${goal.max} an zwei Trainingstagen, folgt die nächste passende Gewichtsstufe, sofern sie verfügbar ist. Dann startet jeder Arbeitssatz wieder mit ${goal.min} Wiederholungen.`}</p>
             </details>
           </>}
       </div>

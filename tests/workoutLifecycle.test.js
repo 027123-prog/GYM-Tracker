@@ -4,6 +4,7 @@ import { finishWorkoutRecord, resumeWorkoutRecord, setRecordingTime } from '../s
 import { formatWorkoutDuration } from '../src/utils/workoutDuration.js';
 import { calculateWorkoutStats } from '../src/utils/workout.js';
 import { normalizeAppState } from '../src/utils/storage.js';
+import { createWorkoutGoal } from '../src/utils/workoutGoals.js';
 import {
   readStoredActiveWorkoutId,
   readWorkoutExerciseIndex,
@@ -80,6 +81,36 @@ test('corrected sets count in statistics without extending the session, includin
   assert.equal(setRecordingTime(result, null, nextDay).timeSource, 'correction');
   assert.equal(setRecordingTime(resumeWorkoutRecord(result, nextDay), null, nextDay).timeSource, 'workout');
   assert.deepEqual(setRecordingTime(corrected, first.sets[0], nextDay), { savedAt: first.sets[0].savedAt });
+});
+
+test('finishing a guided workout feeds reached goals into progression and recalculates corrections', () => {
+  const workout = resumeWorkoutRecord({ ...finishedWorkout(), guided: true }, resumedAt);
+  const row = { ...workout.exercises[0], targetRepScheme: '2 × 6–9' };
+  const exercise = { id: row.exerciseId, name: row.name };
+  const work = (weight, reps) => ({ weight, reps, setType: 'work' });
+  const goal = { ...createWorkoutGoal(exercise, row, []), load: 40, amounts: [8, 7] };
+  const logged = { ...row, goal, sets: [work(40, 8), work(40, 7)] };
+  const timed = workout.exercises[1];
+  const plank = { ...timed, goal: {
+    ...goal, mode: 'none', load: 0, duration: true, min: 20, max: 60, amounts: [40],
+  } };
+  const finished = finishWorkoutRecord({ ...workout, exercises: [logged, plank] }, finishedAt);
+  assert.deepEqual(finished.exercises.map(entry => entry.goal.confirmed), [true, true]);
+  assert.equal(logged.goal.confirmed, false);
+  const next = history => createWorkoutGoal(exercise, row, history, { date: '2026-11-12', templateId: workout.templateId });
+  assert.deepEqual(next([finished]).amounts, [8, 8]);
+
+  const corrected = resumeWorkoutRecord(finished, resumedAt, { correction: true });
+  for (const change of [
+    { sets: [work(40, 8), work(40, 6)] },
+    { sets: [work(40, 8), work(30, 7)] },
+    { sets: [work(40, 8), { ...work(40, 7), setType: 'warmup' }] },
+    { skipped: true },
+  ]) {
+    const updated = finishWorkoutRecord({ ...corrected, exercises: [{ ...finished.exercises[0], ...change }] }, resumedAt);
+    assert.equal(updated.completedAt, finishedAt);
+    assert.equal(updated.exercises[0].goal.confirmed, false);
+  }
 });
 
 test('Resuming an imported workout supplies a draft marker and survives storage normalization', () => {
