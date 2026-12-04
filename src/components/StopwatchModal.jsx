@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatSetWeight, isWeightlessSet } from '../utils/setMeasurements';
-import { createStopwatchSetPayload, formatStopwatchTime, getStopwatchElapsedSeconds } from '../utils/stopwatch';
+import { createStopwatchSetPayload, formatStopwatchTime, getStopwatchCountdown, getStopwatchElapsedSeconds } from '../utils/stopwatch';
 
 function controlPressHandlers(action) {
   return {
@@ -33,6 +33,7 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
   const phaseRef = useRef('ready');
   const stoppedSecondsRef = useRef(0);
   const runLoadRef = useRef(null);
+  const runTargetRef = useRef(null);
   const saveInProgressRef = useRef(false);
   const sessionRef = useRef(0);
   const feedbackTimeoutRef = useRef(null);
@@ -160,6 +161,7 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
 
     if (phaseRef.current === 'ready') {
       runLoadRef.current = { ...loadValues };
+      runTargetRef.current = targetSeconds;
       startedAtRef.current = Date.now();
       stoppedSecondsRef.current = 0;
       phaseRef.current = 'running';
@@ -206,9 +208,14 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
   }
 
   if (!isOpen) return null;
-  const time = formatStopwatchTime(elapsedSeconds);
+  const target = phase === 'ready' ? targetSeconds : runTargetRef.current;
+  const countdown = phase === 'ready' || phase === 'running' ? getStopwatchCountdown(target, elapsedSeconds) : null;
+  const time = formatStopwatchTime(countdown?.seconds ?? elapsedSeconds);
   const [wholeTime, tenths] = time.split(',');
-  const instruction = saving ? 'Speichert …' : phase === 'saved' ? 'Gespeichert · Tippen zum Zurücksetzen' : phase === 'ready' ? 'Tippen zum Starten' : 'Tippen zum Speichern';
+  const instruction = saving ? 'Speichert …'
+    : phase === 'saved' ? 'Gespeichert · Tippen zum Zurücksetzen'
+    : phase === 'ready' ? 'Tippen zum Starten'
+    : countdown?.seconds === 0 ? 'Zielzeit erreicht · Tippen zum Speichern' : 'Tippen zum Speichern';
   const hasLoad = loadValues && !isWeightlessSet(loadValues);
 
   return createPortal(
@@ -225,18 +232,24 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
         // Pointer input was handled above. Keep keyboard/assistive clicks working.
         if (event.detail === 0) handleTap();
       }}
-      className={`fixed inset-0 z-[80] flex h-[100dvh] flex-col overflow-hidden border-t-4 border-amber text-ink transition-colors duration-150 motion-reduce:transition-none ${tapFeedback ? 'bg-amber-soft' : 'bg-paper'}`}
+      className={`fixed inset-0 isolate z-[80] flex h-[100dvh] flex-col overflow-hidden transition-colors duration-150 motion-reduce:transition-none ${countdown
+        ? 'bg-[#211915] text-white'
+        : `border-t-4 border-amber text-ink ${tapFeedback ? 'bg-amber-soft' : 'bg-paper'}`}`}
       style={{ touchAction: 'none' }}
     >
+      {countdown && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 origin-bottom bg-[#a94a16] transition-transform duration-100 ease-linear motion-reduce:transition-none"
+          style={{ transform: `scaleY(${countdown.fraction})` }} />
+      )}
       <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-2 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
-          <h2 id="stopwatch-title" className="pt-2 text-sm font-bold text-muted">{exerciseName || 'Stoppuhr'}{targetSeconds ? ` · Ziel ${targetSeconds} s` : ''}</h2>
+        <h2 id="stopwatch-title" className={`pt-2 text-sm font-bold ${countdown ? 'text-white' : 'text-muted'}`}>{exerciseName || 'Stoppuhr'}{target ? ` · Ziel ${target} s` : ''}</h2>
         <button type="button" {...controlPressHandlers(onClose)} className="icon-button" aria-label={phase === 'saved' ? 'Stoppuhr schließen' : 'Stoppuhr abbrechen'}>×</button>
       </div>
 
       {(phase === 'ready' || phase === 'saved') && hasLoad ? (
-        <div className="flex shrink-0 items-center justify-center gap-2 px-5 text-sm text-muted">
+        <div className={`flex shrink-0 items-center justify-center gap-2 px-5 text-sm ${countdown ? 'text-white' : 'text-muted'}`}>
           <span>{formatSetWeight(loadValues)}</span>
-          {onEditLoad ? <button type="button" {...controlPressHandlers(onEditLoad)} className="min-h-11 px-3 font-semibold text-amber">Ändern</button> : null}
+          {onEditLoad ? <button type="button" {...controlPressHandlers(onEditLoad)} className={`min-h-11 px-3 font-semibold ${countdown ? 'underline' : 'text-amber'}`}>Ändern</button> : null}
         </div>
       ) : null}
 
@@ -263,9 +276,9 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
           className="inline-flex items-baseline font-display font-bold leading-none tabular-nums tracking-tight"
           style={{ fontSize: wholeTime.length > 5 ? 'min(17vw, 35dvh, 12rem)' : 'min(26vw, 35dvh, 18rem)' }}
         >
-          <span>{wholeTime}</span><span className="text-amber" style={{ fontSize: '0.48em' }}>,{tenths}</span>
+          <span>{wholeTime}</span><span className={countdown ? 'text-white' : 'text-amber'} style={{ fontSize: '0.48em' }}>,{tenths}</span>
         </span>
-        <span role="status" className={`text-sm ${phase === 'saved' ? 'font-semibold text-amber' : 'text-muted'}`}>{instruction}</span>
+        <span role="status" className={`text-sm ${phase === 'saved' ? 'font-semibold text-amber' : countdown ? 'text-white' : 'text-muted'}`}>{instruction}</span>
         {error ? <span role="alert" className="max-w-sm text-center text-sm font-semibold text-ember">{error}</span> : null}
       </button>
 

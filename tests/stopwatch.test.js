@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepareSetValues } from '../src/utils/setMeasurements.js';
-import { createStopwatchSetPayload, formatStopwatchTime, getStopwatchElapsedSeconds, MAX_STOPWATCH_SECONDS } from '../src/utils/stopwatch.js';
+import { createStopwatchSetPayload, formatStopwatchTime, getStopwatchCountdown, getStopwatchElapsedSeconds, MAX_STOPWATCH_SECONDS } from '../src/utils/stopwatch.js';
 
 test('elapsed time keeps tenths from timestamps even after a background pause', () => {
   const startedAt = 100000;
@@ -35,6 +35,16 @@ test('precise stopped display remains independent of canonical whole-second stor
   assert.equal(createStopwatchSetPayload(load, secondStop).durationSeconds, 1);
   assert.notStrictEqual(createStopwatchSetPayload(load, secondStop), firstPayload);
   assert.equal(firstPayload.durationSeconds, 2);
+});
+
+test('guided countdown reduces the fill to zero and still saves actual time before or after the target', () => {
+  assert.equal(getStopwatchCountdown(undefined, 2), null);
+  assert.deepEqual(getStopwatchCountdown(40, 0), { seconds: 40, fraction: 1 });
+  assert.deepEqual(getStopwatchCountdown(40, 10), { seconds: 30, fraction: 0.75 });
+  assert.equal(formatStopwatchTime(getStopwatchCountdown(40, 39.9).seconds), '00:00,1');
+  assert.deepEqual(getStopwatchCountdown(40, 43), { seconds: 0, fraction: 0 });
+  assert.equal(createStopwatchSetPayload({ weightMode: 'none' }, 39.9).durationSeconds, 39);
+  assert.equal(createStopwatchSetPayload({ weightMode: 'none' }, 43).durationSeconds, 43);
 });
 
 test('a plank stopwatch creates a new duration set and strips stale identity, repetitions and comments', () => {
