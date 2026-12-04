@@ -8,7 +8,7 @@ const kg = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 });
 function exerciseRange(exercise) {
   const name = exercise.name || '';
   if (['exercise-squat', 'exercise-deadlift', 'exercise-zercher-squat', 'exercise-rdl'].includes(exercise.id)
-    || /kreuzheben|deadlift|\brdl\b|zercher|barbell squat|langhantel.*kniebeuge|kniebeuge.*langhantel|^kniebeugen?$/i.test(name)) return [5, 8];
+    || /kreuzheben|deadlift|\brdl\b|zercher|barbell squat|langhantel.*kniebeuge|kniebeuge.*langhantel|^kniebeugen?$/i.test(name)) return [5, 7];
   if (/face[ -]?pull|curl|bizeps|trizeps|triceps|biceps|beinbeug|beinstreck|leg extension|seitheb|lateral raise|waden|calf raise|tibial|fly|flies|butterfly|ad[bd]u[ck]t|abdu[ck]t|crunch|crunsh|isolation/i.test(name)) return [8, 11];
   return [6, 9];
 }
@@ -242,9 +242,15 @@ export function nextGoalQuantity(entry, side) {
   return nextTargets[side ?? nextSide] ?? nextTargets.find(value => value !== undefined) ?? targets.at(-1);
 }
 
+function sameRepRange(previous, current) {
+  // Keep earned progress when a 5–8 plan moves to 5–7.
+  return previous.min === current.min && (previous.max === current.max
+    || (!current.duration && current.min === 5 && previous.max === 8 && current.max === 7));
+}
+
 function samePlan(a, b) {
   return a && a.mode === b.mode && a.factor === b.factor && a.duration === b.duration && a.perSide === b.perSide
-    && a.amounts.length === b.amounts.length && a.min === b.min && a.max === b.max;
+    && a.amounts.length === b.amounts.length && sameRepRange(a, b);
 }
 
 export function validGuidedStart(start) {
@@ -264,7 +270,7 @@ export function validGuidedStart(start) {
 function matchesGuidedStart(start, goal, templateId, now) {
   return validGuidedStart(start) && (start.duration === true) === goal.duration
     && start.templateId === templateId && start.variantKey === goal.variant && start.mode === goal.mode
-    && start.min === goal.min && start.max === goal.max && start.amounts.length === goal.amounts.length
+    && sameRepRange(start, goal) && start.amounts.length === goal.amounts.length
     && (!start.from || Date.parse(start.from) <= now);
 }
 
@@ -341,7 +347,7 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
       progressByTime: true, perSide: true, min: 1, max: 86400, amounts: [40, 40],
       scheme: ['2 Haltesätze je Seite', ...scheme.split('·').slice(1).map(part => part.trim())].join(' · '),
     } : {}),
-    confirmations: duration ? 2 : 1, weightConfirmations: 2, confirmed: false,
+    confirmations: duration ? 2 : 1, weightConfirmations: 1, confirmed: false,
   };
   const scoped = history.filter(h => (h.templateId || '') === (templateId || ''));
   const start = exercise.guidedStart;
@@ -353,22 +359,21 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
   const previous = guided[0];
   if (!samePlan(previous?.entry.goal, goal)) {
     if (useStart && !hasGuidedWork(workouts, exercise.id, goal, templateId, id, from, now)) {
-      return withWarmups({ ...goal, load: start.load, amounts: [...start.amounts] }, history, exercise.warmupPlan);
+      return withWarmups({ ...goal, load: start.load, amounts: start.amounts.map(amount => Math.min(amount, goal.max)) }, history, exercise.warmupPlan);
     }
     if (progressByTime) return goal;
     const seedHistory = /vorermüdung/i.test(scheme) ? scoped : history;
     return withWarmups(seedGoal(goal, seedHistory.filter(h => !h.entry.skipped), plan.initialPhase), history, exercise.warmupPlan);
   }
   const last = previous.entry.goal;
-  const next = { ...goal, load: last.load, amounts: [...last.amounts] };
-  const requiredDays = next.amounts.every(value => value === next.max) ? next.weightConfirmations : next.confirmations;
+  const next = { ...goal, load: last.load, amounts: last.amounts.map(amount => Math.min(amount, goal.max)) };
   const days = new Set();
   for (const h of guided) {
     const prior = h.entry.goal;
     if (!samePlan(prior, next) || !prior.confirmed || prior.load !== next.load ||
-      !prior.amounts.every((value, i) => value === next.amounts[i]) || !getGoalProgress(h.entry).complete) break;
+      !prior.amounts.every((value, i) => Math.min(value, next.max) === next.amounts[i]) || !getGoalProgress(h.entry).complete) break;
     days.add(h.day);
-    if (days.size >= requiredDays) {
+    if (days.size >= next.confirmations) {
       advanceGoal(next, exercise);
       break;
     }

@@ -27,7 +27,7 @@ test('guided bands are derived separately from template prescriptions and workou
   for (const name of ['Facepull', 'Face Pull', 'Beinbeuger', 'Reverse Flys', 'Seitheben', 'Bizeps am Kabelzug']) {
     assert.equal(guidedRepScheme({ name }, '2 × 12–20 · Pause 60–90 Sek.'), '2 × 8–11 · Pause 60–90 Sek.');
   }
-  assert.equal(guidedRepScheme({ id: 'exercise-squat', name: 'Umbenannt' }, '2 × 8–12'), '2 × 5–8');
+  assert.equal(guidedRepScheme({ id: 'exercise-squat', name: 'Umbenannt' }, '2 × 8–12'), '2 × 5–7');
   const timed = '2 × 20–30 Sek. je Seite';
   assert.equal(guidedRepScheme({ name: 'Side Plank' }, timed), timed);
 });
@@ -80,7 +80,7 @@ test('a personal start sets only the first guided target, with no earned progres
     ...entry, goal: { ...first, confirmed, amounts }, sets: amounts.map(reps => set(40, reps)),
   });
   const once = logged('2026-09-12', true);
-  assert.equal(create([once], ex).load, 40);
+  assert.equal(create([once], ex).load, 42);
   assert.equal(create([once, logged('2026-09-19', false)], ex).load, 40);
   const advanced = create([once, logged('2026-09-19', true)], ex);
   assert.deepEqual([advanced.load, advanced.amounts, advanced.confirmed], [42, [6, 6], false]);
@@ -146,28 +146,52 @@ test('a timed personal start uses seconds and preserves the unilateral side-plan
   assert.deepEqual(restored.exercises[0].guidedStart, timed.guidedStart);
 });
 
-test('at the ceiling the smallest suitable load restarts the range; larger machine steps are held', () => {
-  const history = ['2026-09-12', '2026-09-19'].map(day => done(day, { amounts: [9, 9] }));
-  assert.equal(create([history[0], history[0]]).load, 40);
+test('one reached ceiling at a matching load advances weight and restarts the range', () => {
+  const history = [done('2026-09-12', { amounts: [9, 9], weightConfirmations: 2 })];
   const unconfirmed = done('2026-09-15', { amounts: [9, 9], confirmed: false });
   assert.equal(create([...history, unconfirmed]).load, 40);
+  const incomplete = workout('2026-09-15', { ...history[0].exercises[0], sets: [set(40, 9), set(40, 8)] });
+  assert.equal(create([incomplete]).load, 40);
   const next = create(history);
   assert.deepEqual([next.load, next.amounts, next.step], [42, [6, 6], 'weight']);
   const held = create(history, { ...exercise, weightOptions: [45] });
   assert.deepEqual([held.load, held.amounts, held.step], [40, [9, 9], 'hold']);
 });
 
-test('floor deadlift increases one rep after one confirmation and adds 5 kg after two ceiling confirmations', () => {
+test('floor deadlift adds 5 kg after one completed 7/7 at the upper end', () => {
   const ex = { ...exercise, id: 'exercise-deadlift', name: 'Kreuzheben', weightOptions: [60, 70] };
   const lift = { ...entry, exerciseId: ex.id, variantKey: 'floor_reset', targetRepScheme: 'Zunächst 2 × 5, später 2 × 5–8' };
   const seed = create([workout('2026-09-01', { ...lift, sets: [set(60, 8), set(60, 8)] })], ex, lift);
-  assert.deepEqual([seed.load, seed.amounts, seed.confirmations, seed.weightConfirmations], [60, [5, 5], 1, 2]);
-  const history = ['2026-09-05', '2026-09-12', '2026-09-19'].map(day => workout(day,
-    { ...lift, goal: { ...seed, amounts: [8, 8], confirmed: true }, sets: [set(60, 8), set(60, 8)] }));
-  assert.equal(create(history.slice(2), ex, lift).load, 60);
+  assert.deepEqual([seed.load, seed.amounts, seed.max, seed.confirmations, seed.weightConfirmations], [60, [5, 5], 7, 1, 1]);
+  const history = [workout('2026-09-19',
+    { ...lift, goal: { ...seed, amounts: [7, 7], confirmed: true }, sets: [set(60, 7), set(60, 7)] })];
   assert.deepEqual(create([workout('2026-09-19', { ...lift, goal: { ...seed, confirmed: true }, sets: [set(60, 5), set(60, 5)] })], ex, lift).amounts, [6, 5]);
   const next = create(history, ex, lift);
   assert.deepEqual([next.load, next.amounts], [65, [5, 5]]);
+});
+
+test('the 5–7 range carries earned targets forward from saved 5–8 goals', () => {
+  for (const [id, name, weight, newWeight] of [
+    ['exercise-deadlift', 'Kreuzheben', 60, 65],
+    ['exercise-squat', 'Kniebeuge - Langhantel', 70, 72.5],
+  ]) {
+    const ex = { ...exercise, id, name };
+    const lift = { ...entry, name, exerciseId: id, targetRepScheme: '2 × 5–8' };
+    const previous = { ...create([], ex, lift), load: weight, max: 8, weightConfirmations: 2 };
+    const logged = (amounts, reps, confirmed) => workout('2026-09-19', {
+      ...lift, goal: { ...previous, amounts, confirmed }, sets: reps.map(count => set(weight, count)),
+    });
+    const next = (history, exercise = ex) => create(history, exercise, lift);
+    assert.deepEqual(next([logged([6, 5], [6, 6], true)]).amounts, [6, 6]);
+    assert.deepEqual(next([logged([7, 6], [7, 6], true)]).amounts, [7, 7]);
+    assert.deepEqual(next([logged([8, 8], [8, 8], false)]).amounts, [7, 7]);
+    const heavier = next([logged([8, 8], [8, 8], true)]);
+    assert.deepEqual([heavier.load, heavier.amounts], [newWeight, [5, 5]]);
+    const savedStart = { ...ex, guidedStart: {
+      templateId: 'A', variantKey: '', mode: 'normal', min: 5, max: 8, load: weight, amounts: [8, 7],
+    } };
+    assert.deepEqual(next([], savedStart).amounts, [7, 7]);
+  }
 });
 
 test('repeat recent ascending warmups, excluding a drop set, and switch to work on save or skip', () => {
@@ -306,7 +330,7 @@ test('side plank progresses beyond the old guided range, checking both sides in 
 test('warmup-only sessions do not break reserve confirmations', () => {
   const warm = workout('2026-09-15', { ...entry, goal: starting(), sets: [set(20, 8, { setType: 'warmup' })] });
   const atCeiling = day => done(day, { amounts: [9, 9] });
-  assert.equal(create([atCeiling('2026-09-12'), warm, atCeiling('2026-09-19')]).load, 42);
+  assert.equal(create([atCeiling('2026-09-12'), warm]).load, 42);
 });
 
 test('two recorded work sets below the goal finish the prescription without granting reserve', () => {

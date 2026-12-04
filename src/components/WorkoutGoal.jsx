@@ -85,7 +85,7 @@ export default function WorkoutGoal({ exercise, settings, onChange }) {
                 ? 'Erreichst du dein Ziel an zwei Trainingstagen, steigt die Zielzeit in einem Satz um 2 Sekunden.'
                 : 'Erreichst du alle Arbeitssätze, steigt beim nächsten Training das Ziel für einen Satz um eine Wiederholung. Das geht so weiter, bis alle Sätze die Obergrenze erreichen.'}
                 {' '}{goal.progressByTime ? 'Beide Seiten haben dieselbe Zielzeit. Gesteigert wird die Haltedauer.' : goal.duration || goal.mode === 'none' || (goal.mode === 'bodyweight' && settings?.loadType !== 'bodyweight-added') ? 'Am oberen Ende bleibt das Ziel stehen.'
-                  : `Schaffst du alle Sätze bei ${goal.max} an zwei Trainingstagen, folgt die nächste passende Gewichtsstufe, sofern sie verfügbar ist. Dann startet jeder Arbeitssatz wieder mit ${goal.min} Wiederholungen.`}</p>
+                  : `Schaffst du alle Arbeitssätze an der Obergrenze, folgt im nächsten Training die nächste passende Gewichtsstufe, sofern sie verfügbar ist. Dann startet jeder Arbeitssatz wieder mit ${goal.min} Wiederholungen.`}</p>
             </details>
           </>}
       </div>
