@@ -298,9 +298,11 @@ function advanceGoal(goal, exercise) {
     increase = 1;
   } else {
     const deadlift = goal.mode === 'normal' && (exercise.id === 'exercise-deadlift' || /^(?:kreuzheben|deadlift)(?:$|[ -](?:vom boden|langhantel|stange|konventionell))/i.test(name));
-    const barbell = goal.mode === 'normal' && (exercise.id === 'exercise-squat' || /langhantel|\bstange\b|barbell/i.test(name));
-    if (deadlift || barbell) {
-      increase = deadlift && goal.load >= 50 ? 5 : goal.load >= 25 ? 2.5 : 1;
+    const squat = goal.mode === 'normal' && (exercise.id === 'exercise-squat'
+      || /langhantel.*kniebeuge|kniebeuge.*langhantel|barbell squat|^kniebeugen?$/i.test(name));
+    const barbell = goal.mode === 'normal' && /langhantel|\bstange\b|barbell/i.test(name);
+    if (deadlift || squat || barbell) {
+      increase = (deadlift || squat) && goal.load >= 50 ? 5 : goal.load >= 25 ? 2.5 : 1;
     } else {
       const isolation = exerciseRange(exercise)[0] === 8;
       const cap = goal.mode === 'paired' ? 2 : isolation ? 1.25 : 5;

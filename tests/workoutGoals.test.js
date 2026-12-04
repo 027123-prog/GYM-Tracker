@@ -173,7 +173,7 @@ test('floor deadlift adds 5 kg after one completed 7/7 at the upper end', () => 
 test('the 5–7 range carries earned targets forward from saved 5–8 goals', () => {
   for (const [id, name, weight, newWeight] of [
     ['exercise-deadlift', 'Kreuzheben', 60, 65],
-    ['exercise-squat', 'Kniebeuge - Langhantel', 70, 72.5],
+    ['exercise-squat', 'Kniebeuge - Langhantel', 70, 75],
   ]) {
     const ex = { ...exercise, id, name };
     const lift = { ...entry, name, exerciseId: id, targetRepScheme: '2 × 5–8' };
@@ -191,6 +191,24 @@ test('the 5–7 range carries earned targets forward from saved 5–8 goals', ()
       templateId: 'A', variantKey: '', mode: 'normal', min: 5, max: 8, load: weight, amounts: [8, 7],
     } };
     assert.deepEqual(next([], savedStart).amounts, [7, 7]);
+  }
+});
+
+test('heavy barbell squats use a five-kilo step while lighter and other barbell lifts keep smaller steps', () => {
+  for (const [name, load, nextLoad] of [
+    ['Kniebeuge - Langhantel', 70, 75],
+    ['Kniebeuge - Langhantel', 40, 42.5],
+    ['Bankdrücken - Langhantel', 70, 72.5],
+  ]) {
+    const ex = { ...exercise, name };
+    const lift = { ...entry, name, targetRepScheme: '2 × 6–9' };
+    const goal = create([], ex, lift);
+    const atCeiling = workout('2026-09-19', {
+      ...lift, goal: { ...goal, load, amounts: [goal.max, goal.max], confirmed: true },
+      sets: [set(load, goal.max), set(load, goal.max)],
+    });
+    const next = create([atCeiling], ex, lift);
+    assert.deepEqual([next.load, next.amounts], [nextLoad, [goal.min, goal.min]]);
   }
 });
 
