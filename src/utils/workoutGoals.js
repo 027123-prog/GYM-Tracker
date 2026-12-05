@@ -1,16 +1,32 @@
-import { isDurationSet, parseWeightInput } from './setMeasurements.js';
+import { isDurationSet, parseWeightInput, validDurationSeconds } from './setMeasurements.js';
 
 const DAY = 86400000;
 const warmupNote = /^\s*(?:wu\b|warm[\s-]?up\b|aufw(?:ä|ae)rm(?:en|satz|sätze)?\b)/iu;
 const failureNote = /^(?:muskelversagen|keine mehr im tank|0 rir)\b/i;
 const kg = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 });
 
+function validRepRange(min, max) {
+  return Number.isInteger(min) && Number.isInteger(max) && min >= 1 && max >= min && max <= 1000;
+}
+
+export function validGuidedProgression(plan) {
+  return plan && typeof plan === 'object' && !Array.isArray(plan)
+    && ((plan.minReps === undefined && plan.maxReps === undefined) || validRepRange(plan.minReps, plan.maxReps))
+    && (plan.weightStep === undefined || (Number.isFinite(plan.weightStep) && plan.weightStep > 0 && plan.weightStep <= 100))
+    && (plan.timeStep === undefined || validDurationSeconds(plan.timeStep))
+    && (plan.confirmations === undefined || [1, 2, 3].includes(plan.confirmations))
+    && (plan.progressAllSets === undefined || typeof plan.progressAllSets === 'boolean')
+    && (plan.start === undefined || validGuidedStart(plan.start));
+}
+
 function exerciseRange(exercise) {
+  const plan = exercise.guidedProgression;
+  if (validRepRange(plan?.minReps, plan?.maxReps)) return [plan.minReps, plan.maxReps];
   const name = exercise.name || '';
   if (['exercise-squat', 'exercise-deadlift', 'exercise-zercher-squat', 'exercise-rdl'].includes(exercise.id)
     || /kreuzheben|deadlift|\brdl\b|zercher|barbell squat|langhantel.*kniebeuge|kniebeuge.*langhantel|^kniebeugen?$/i.test(name)) return [5, 7];
   if (/face[ -]?pull|curl|bizeps|trizeps|triceps|biceps|beinbeug|beinstreck|leg extension|seitheb|lateral raise|waden|calf raise|tibial|fly|flies|butterfly|ad[bd]u[ck]t|abdu[ck]t|crunch|crunsh|isolation/i.test(name)) return [8, 11];
-  return [6, 9];
+  return [7, 9];
 }
 
 // Derive a guided prescription without editing the source template.
@@ -56,7 +72,7 @@ function matchesMeasurement(set, goal) {
   if (goal.duration !== isDurationSet(set) || set.comparisonUncertain) return false;
   if (set.variantKey && set.variantKey !== goal.variant) return false;
   const quantity = goal.duration ? set.durationSeconds : set.reps;
-  if (!Number.isInteger(quantity) || quantity < 1) return false;
+  if (goal.duration ? !validDurationSeconds(quantity) : !Number.isInteger(quantity) || quantity < 1) return false;
   let mode = set.weightMode || 'normal';
   // Unambiguous legacy paired expressions store total kg just like paired mode.
   if (mode === 'normal' && goal.mode === 'paired' && /^2x/i.test(set.weightInput || '')
@@ -242,15 +258,21 @@ export function nextGoalQuantity(entry, side) {
   return nextTargets[side ?? nextSide] ?? nextTargets.find(value => value !== undefined) ?? targets.at(-1);
 }
 
-function sameRepRange(previous, current) {
-  // Keep earned progress when a 5–8 plan moves to 5–7.
-  return previous.min === current.min && (previous.max === current.max
-    || (!current.duration && current.min === 5 && previous.max === 8 && current.max === 7));
+function sameRepRange(previous, current, customRange) {
+  if (previous.min === current.min && previous.max === current.max) return true;
+  if (current.duration) return false;
+  return customRange || (previous.min === 5 && previous.max === 8 && current.min === 5 && current.max === 7)
+    || (previous.min === 6 && previous.max === 9 && current.min === 7 && current.max === 9);
 }
 
-function samePlan(a, b) {
+function carryGoalAmounts(previous, current) {
+  // Only raise the floor for a changed range. Personal targets below an unchanged range still count.
+  return previous.amounts.map(amount => Math.min(current.max, previous.min < current.min ? Math.max(amount, current.min) : amount));
+}
+
+function samePlan(a, b, customRange) {
   return a && a.mode === b.mode && a.factor === b.factor && a.duration === b.duration && a.perSide === b.perSide
-    && a.amounts.length === b.amounts.length && sameRepRange(a, b);
+    && a.amounts.length === b.amounts.length && sameRepRange(a, b, customRange);
 }
 
 export function validGuidedStart(start) {
@@ -264,13 +286,13 @@ export function validGuidedStart(start) {
     && Number.isInteger(start.min) && start.min >= 1 && Number.isInteger(start.max) && start.max >= start.min
     && start.max <= (timed ? 86400 : 1000)
     && Array.isArray(start.amounts) && start.amounts.length > 0 && start.amounts.length <= 20
-    && start.amounts.every(n => Number.isInteger(n) && n >= start.min && n <= start.max);
+    && start.amounts.every(n => (timed ? validDurationSeconds(n) : Number.isInteger(n)) && n >= start.min && n <= start.max);
 }
 
-function matchesGuidedStart(start, goal, templateId, now) {
+function matchesGuidedStart(start, goal, templateId, now, customRange) {
   return validGuidedStart(start) && (start.duration === true) === goal.duration
     && start.templateId === templateId && start.variantKey === goal.variant && start.mode === goal.mode
-    && sameRepRange(start, goal) && start.amounts.length === goal.amounts.length
+    && sameRepRange(start, goal, customRange) && start.amounts.length === goal.amounts.length
     && (!start.from || Date.parse(start.from) <= now);
 }
 
@@ -286,14 +308,20 @@ function hasGuidedWork(workouts, exerciseId, goal, templateId, id, from, now) {
 function advanceGoal(goal, exercise) {
   const low = Math.min(...goal.amounts);
   if (low < goal.max) {
-    const index = goal.amounts.indexOf(low);
-    goal.amounts[index] = Math.min(goal.max, low + (goal.duration ? 2 : 1));
+    if (goal.progressAllSets) goal.amounts = goal.amounts.map(amount => Math.min(goal.max, amount + 1));
+    else {
+      const index = goal.amounts.indexOf(low);
+      goal.amounts[index] = Math.min(goal.max, low + (goal.duration ? goal.timeStep ?? 2 : 1));
+    }
     return;
   }
   if (goal.duration || goal.load === null || goal.mode === 'none') return;
   const name = exercise.name || '';
   let increase;
-  if (goal.mode === 'bodyweight') {
+  const prescribedStep = exercise.guidedProgression?.weightStep;
+  if (prescribedStep && ['normal', 'paired'].includes(goal.mode)) {
+    increase = prescribedStep;
+  } else if (goal.mode === 'bodyweight') {
     if (exercise.settings?.loadType !== 'bodyweight-added') return;
     increase = 1;
   } else {
@@ -333,6 +361,8 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
       return match ? [{ entry: match, date: w.date, day: new Date(w.date).toLocaleDateString('sv-SE'), templateId: w.templateId }] : [];
     });
   const duration = exercise.settings?.measurementType === 'duration';
+  const progression = validGuidedProgression(exercise.guidedProgression) ? exercise.guidedProgression : {};
+  const customRange = progression.minReps !== undefined;
   const pastScheme = history.find(h => h.entry.targetRepScheme)?.entry.targetRepScheme || '';
   const scheme = guidedRepScheme(exercise, entry.targetRepScheme || pastScheme);
   const plan = prescription(scheme, duration, exercise);
@@ -349,30 +379,32 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
       progressByTime: true, perSide: true, min: 1, max: 86400, amounts: [40, 40],
       scheme: ['2 Haltesätze je Seite', ...scheme.split('·').slice(1).map(part => part.trim())].join(' · '),
     } : {}),
-    confirmations: duration ? 2 : 1, weightConfirmations: 1, confirmed: false,
+    ...(duration && progression.timeStep ? { timeStep: progression.timeStep } : {}),
+    ...(!duration && progression.progressAllSets ? { progressAllSets: true } : {}),
+    confirmations: progression.confirmations ?? (duration ? 2 : 1), weightConfirmations: 1, confirmed: false,
   };
   const scoped = history.filter(h => (h.templateId || '') === (templateId || ''));
-  const start = exercise.guidedStart;
-  const useStart = matchesGuidedStart(start, goal, templateId, now);
+  const start = progression.start ?? exercise.guidedStart;
+  const useStart = matchesGuidedStart(start, goal, templateId, now, customRange);
   const from = useStart && start.from ? Date.parse(start.from) : -Infinity;
   const guided = scoped.filter(h => h.entry.goal && !h.entry.skipped
     && Date.parse(h.date) >= from
     && h.entry.sets.some(set => comparableSet(set, h.entry.goal)));
   const previous = guided[0];
-  if (!samePlan(previous?.entry.goal, goal)) {
+  if (!samePlan(previous?.entry.goal, goal, customRange)) {
     if (useStart && !hasGuidedWork(workouts, exercise.id, goal, templateId, id, from, now)) {
-      return withWarmups({ ...goal, load: start.load, amounts: start.amounts.map(amount => Math.min(amount, goal.max)) }, history, exercise.warmupPlan);
+      return withWarmups({ ...goal, load: start.load, amounts: carryGoalAmounts(start, goal) }, history, exercise.warmupPlan);
     }
     if (progressByTime) return goal;
     const seedHistory = /vorermüdung/i.test(scheme) ? scoped : history;
     return withWarmups(seedGoal(goal, seedHistory.filter(h => !h.entry.skipped), plan.initialPhase), history, exercise.warmupPlan);
   }
   const last = previous.entry.goal;
-  const next = { ...goal, load: last.load, amounts: last.amounts.map(amount => Math.min(amount, goal.max)) };
+  const next = { ...goal, load: last.load, amounts: carryGoalAmounts(last, goal) };
   const days = new Set();
   for (const h of guided) {
     const prior = h.entry.goal;
-    if (!samePlan(prior, next) || !prior.confirmed || prior.load !== next.load ||
+    if (!samePlan(prior, next, customRange) || !prior.confirmed || prior.load !== next.load ||
       !prior.amounts.every((value, i) => Math.min(value, next.max) === next.amounts[i]) || !getGoalProgress(h.entry).complete) break;
     days.add(h.day);
     if (days.size >= next.confirmations) {
@@ -385,7 +417,8 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
 
 export function formatWorkoutGoal(goal) {
   const equal = goal.amounts.every(value => value === goal.amounts[0]);
-  const sets = equal ? `${goal.amounts.length} × ${goal.amounts[0]}` : goal.amounts.join(' / ');
+  const amounts = goal.amounts.map(amount => kg.format(amount));
+  const sets = equal ? `${amounts.length} × ${amounts[0]}` : amounts.join(' / ');
   const quantity = `${sets} ${goal.duration ? 's' : 'Wdh.'}${goal.perSide ? ' je Seite' : ''}`;
   if (goal.load === null) return `${quantity} · Gewicht wählen`;
   if (goal.mode === 'none' || (goal.mode === 'bodyweight' && !goal.load)) return quantity;
@@ -409,7 +442,7 @@ export function formatNextGoalSet(entry) {
   if (goal.mode === 'paired' && load !== null) weight = `2 × ${kg.format(load / 2)} kg × `;
   if (goal.mode === 'normal' && load !== null) weight = `${kg.format(load)} kg × `;
   if (goal.mode === 'bodyweight' && load) weight = `${kg.format(load)} kg Zusatzlast × `;
-  return `${weight}${quantity} ${goal.duration ? 's' : 'Wdh.'}${sideLabel}${warmup ? ' (Warm-up)' : ''}${load === null ? ' · Gewicht wählen' : ''}`;
+  return `${weight}${kg.format(quantity)} ${goal.duration ? 's' : 'Wdh.'}${sideLabel}${warmup ? ' (Warm-up)' : ''}${load === null ? ' · Gewicht wählen' : ''}`;
 }
 
 export function validWorkoutGoal(goal) {
@@ -424,7 +457,9 @@ export function validWorkoutGoal(goal) {
     && (goal.warmups === undefined || (!goal.duration && ['normal', 'paired'].includes(goal.mode)
       && validWarmupSteps(goal.warmups)))
     && Array.isArray(goal.amounts) && goal.amounts.length > 0 && goal.amounts.length <= 20
-    && goal.amounts.every(n => Number.isInteger(n) && n > 0 && n <= goal.max)
+    && goal.amounts.every(n => (goal.duration ? validDurationSeconds(n) : Number.isInteger(n)) && n > 0 && n <= goal.max)
+    && (goal.timeStep === undefined || (goal.duration && validDurationSeconds(goal.timeStep)))
+    && (goal.progressAllSets === undefined || (!goal.duration && typeof goal.progressAllSets === 'boolean'))
     && [1, 2, 3].includes(goal.confirmations) && (goal.weightConfirmations === undefined || [1, 2, 3].includes(goal.weightConfirmations))
     && typeof goal.confirmed === 'boolean';
 }

@@ -18,7 +18,7 @@ function GoalEditor({ goal, settings, onSave, onClose }) {
     event.preventDefault();
     let amounts = goal.amounts;
     if (resetReps) amounts = amounts.map(() => goal.min);
-    else if (amount.trim()) amounts = amounts.map(() => Number(amount));
+    else if (amount.trim()) amounts = amounts.map(() => Number(amount.replace(',', '.')));
     else if (goal.duration && goal.load !== null && load > goal.load) amounts = amounts.map(n => Math.min(n, goal.min));
     const changes = { load, amounts, confirmed: false, step: undefined };
     if ((weighted && (!weight.trim() || !/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(weight.trim())))
@@ -37,7 +37,7 @@ function GoalEditor({ goal, settings, onSave, onClose }) {
         <input className="field mt-1" inputMode="decimal" required value={weight} onChange={e => setWeight(e.target.value)} />
       </label>}
       <label className="block text-xs text-muted">{unit} je Satz (optional)
-        <input className="field mt-1" inputMode="numeric" placeholder={goal.amounts.join(' / ')}
+        <input className="field mt-1" inputMode={goal.duration ? 'decimal' : 'numeric'} placeholder={goal.amounts.map(value => value.toLocaleString('de-DE')).join(' / ')}
           disabled={resetReps} value={resetReps ? goal.min : amount} onChange={e => setAmount(e.target.value)} />
       </label>
       {error && <p role="alert" className="text-sm text-ember">{error}</p>}
@@ -53,6 +53,7 @@ export default function WorkoutGoal({ exercise, settings, onChange }) {
   const detailsId = useId();
   const goal = exercise.goal;
   if (!goal) return null;
+  const frequency = goal.confirmations === 1 ? 'in einer Einheit' : `in ${goal.confirmations} Einheiten`;
   const { complete, achieved, total } = getGoalProgress(exercise);
   const nextAction = exercise.skipped ? 'Übersprungen' : complete
     ? 'Ziel erreicht ✓'
@@ -82,8 +83,8 @@ export default function WorkoutGoal({ exercise, settings, onChange }) {
             <details className="text-xs text-muted">
               <summary className="cursor-pointer">Wann steigt mein Ziel?</summary>
               <p className="mt-1">{goal.duration
-                ? 'Erreichst du dein Ziel an zwei Trainingstagen, steigt die Zielzeit in einem Satz um 2 Sekunden.'
-                : 'Erreichst du alle Arbeitssätze, steigt beim nächsten Training das Ziel für einen Satz um eine Wiederholung. Das geht so weiter, bis alle Sätze die Obergrenze erreichen.'}
+                ? `Erreichst du dein Ziel ${frequency}, steigt die Zielzeit in einem Satz um ${(goal.timeStep ?? 2).toLocaleString('de-DE')} Sekunden.`
+                : `Erreichst du alle Arbeitssätze ${frequency}, steigt das Ziel um eine Wiederholung ${goal.progressAllSets ? 'pro Satz' : 'in einem Satz'}. Das geht so weiter, bis alle Sätze die Obergrenze erreichen.`}
                 {' '}{goal.progressByTime ? 'Beide Seiten haben dieselbe Zielzeit. Gesteigert wird die Haltedauer.' : goal.duration || goal.mode === 'none' || (goal.mode === 'bodyweight' && settings?.loadType !== 'bodyweight-added') ? 'Am oberen Ende bleibt das Ziel stehen.'
                   : `Schaffst du alle Arbeitssätze an der Obergrenze, folgt im nächsten Training die nächste passende Gewichtsstufe, sofern sie verfügbar ist. Dann startet jeder Arbeitssatz wieder mit ${goal.min} Wiederholungen.`}</p>
             </details>

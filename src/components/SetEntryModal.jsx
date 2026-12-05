@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { calculateBodyweightLoad, parseLocalizedNumber } from '../utils/bodyweight';
-import { isDurationSet, parseWeightInput, prepareSetValues } from '../utils/setMeasurements';
+import { isDurationSet, parseWeightInput, prepareSetValues, validDurationSeconds } from '../utils/setMeasurements';
 import { getSetEntryLoadType, getSetEntryWeight, getSetEntryWeightSuggestions } from '../utils/setEntry';
 import InterfaceIcon from './InterfaceIcon';
 import ModalShell from './ModalShell';
@@ -81,7 +81,8 @@ export default function SetEntryModal({
   const displayedWeightOptions = getSetEntryWeightSuggestions(weightOptions, configuredLoadType, loadType);
   const quantityOptions = duration ? durationPresets : repPresets;
   const quantity = parseLocalizedNumber(reps);
-  const displayedQuantities = Number.isInteger(quantity) && quantity > 0 && !quantityOptions.includes(quantity)
+  const validQuantity = duration ? validDurationSeconds(quantity) : Number.isInteger(quantity) && quantity > 0;
+  const displayedQuantities = validQuantity && !quantityOptions.includes(quantity)
     ? [...quantityOptions, quantity].sort((a, b) => a - b)
     : quantityOptions;
   const effectiveBodyweight = parsedAddedWeight ? calculateBodyweightLoad(
@@ -214,11 +215,11 @@ export default function SetEntryModal({
             {editButton('reps', repsLabel)}
             {displayedQuantities.map((preset) => (
               <QuickEntryTile key={preset} selected={quantity === preset} onClick={() => setReps(preset)}>
-                {preset}{duration ? ' s' : ''}
+                {preset.toLocaleString('de-DE')}{duration ? ' s' : ''}
               </QuickEntryTile>
             ))}
           </div>
-          {manualField === 'reps' ? <ManualEntry label={repsLabel} value={reps} onChange={setReps} inputMode="numeric" /> : null}
+          {manualField === 'reps' ? <ManualEntry label={repsLabel} value={reps} onChange={setReps} inputMode={duration ? 'decimal' : 'numeric'} /> : null}
         </div> : null}
 
         {!timerSetup && !noteOnly && (goal || initialSet?.setType) && <label className="flex items-center gap-2 text-sm text-muted">

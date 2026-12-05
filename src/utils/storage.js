@@ -1,9 +1,9 @@
 import { defaultData } from '../data/defaultData.js';
 import { calculateBodyweightLoad } from './bodyweight.js';
-import { createPairedLoad, isDurationSet, isPairedSet, isWeightlessSet, parseWeightInput } from './setMeasurements.js';
+import { createPairedLoad, isDurationSet, isPairedSet, isWeightlessSet, parseWeightInput, validDurationSeconds } from './setMeasurements.js';
 import { hasConfirmedPlankSource, mergeConfirmedPlankRecords } from './plankMigration.js';
 import { getExerciseMuscleAssignment } from './muscleAssignments.js';
-import { validGuidedStart, validWarmupPlan, validWorkoutGoal } from './workoutGoals.js';
+import { validGuidedProgression, validGuidedStart, validWarmupPlan, validWorkoutGoal } from './workoutGoals.js';
 
 export const STORAGE_KEY = 'gym-tracker-state-v2';
 export const LEGACY_STORAGE_KEY = 'gym-tracker-state-v1';
@@ -147,7 +147,7 @@ function normalizeSets(sets) {
       };
     })
     .filter((item) => isDurationSet(item)
-      ? Number.isInteger(item.durationSeconds) && item.durationSeconds > 0 && item.durationSeconds <= 86400
+      ? validDurationSeconds(item.durationSeconds)
       : item.reps > 0);
 }
 
@@ -163,6 +163,7 @@ function normalizeExercises(exercises) {
       delete exerciseData.createdAt;
       if (!validWarmupPlan(exerciseData.warmupPlan)) delete exerciseData.warmupPlan;
       if (!validGuidedStart(exerciseData.guidedStart)) delete exerciseData.guidedStart;
+      if (!validGuidedProgression(exerciseData.guidedProgression)) delete exerciseData.guidedProgression;
       const muscleAssignment = getExerciseMuscleAssignment({ ...exerciseData, name: migrateName(exercise?.name) });
 
       return {

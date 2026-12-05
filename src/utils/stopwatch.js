@@ -1,4 +1,4 @@
-import { prepareSetValues } from './setMeasurements';
+import { prepareSetValues, validDurationSeconds } from './setMeasurements';
 
 export const MAX_STOPWATCH_SECONDS = 86400;
 
@@ -20,14 +20,14 @@ export function formatStopwatchTime(seconds) {
 }
 
 export function getStopwatchCountdown(targetSeconds, elapsedSeconds) {
-  if (!Number.isInteger(targetSeconds) || targetSeconds < 1 || targetSeconds > MAX_STOPWATCH_SECONDS) return null;
+  if (!validDurationSeconds(targetSeconds)) return null;
   const remainingTenths = Math.max(0, targetSeconds * 10 - Math.max(0, Math.round(elapsedSeconds * 10)));
   return { seconds: remainingTenths / 10, fraction: remainingTenths / (targetSeconds * 10) };
 }
 
-export function createStopwatchSetPayload(loadValues, elapsedSeconds) {
+export function createStopwatchSetPayload(loadValues, elapsedSeconds, step = 1) {
   if (!loadValues || !Number.isFinite(elapsedSeconds)) return null;
-  const durationSeconds = Math.min(MAX_STOPWATCH_SECONDS, Math.max(1, Math.floor(elapsedSeconds)));
+  const durationSeconds = Math.min(MAX_STOPWATCH_SECONDS, Math.max(1, Math.floor(elapsedSeconds / step) * step));
   const { values, error } = prepareSetValues({
     ...loadValues,
     measurementType: 'duration',

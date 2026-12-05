@@ -26,6 +26,10 @@ export function isDurationSet(setItem) {
   return setItem?.measurementType === 'duration';
 }
 
+export function validDurationSeconds(seconds) {
+  return typeof seconds === 'number' && Number.isInteger(seconds * 2) && seconds >= 1 && seconds <= 86400;
+}
+
 export function isWeightlessSet(setItem) {
   return setItem?.weightMode === 'none';
 }
@@ -48,10 +52,10 @@ export function prepareSetValues(payload) {
   const duration = isDurationSet(payload);
   const quantity = parseLocalizedNumber(duration ? payload.durationSeconds : payload.reps);
 
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > (duration ? 86400 : 1000)) {
+  if (duration ? !validDurationSeconds(quantity) : !Number.isInteger(quantity) || quantity < 1 || quantity > 1000) {
     return {
       error: duration
-        ? 'Dauer muss eine ganze Zahl zwischen 1 und 86.400 Sekunden sein.'
+        ? 'Dauer in ganzen oder halben Sekunden zwischen 1 und 86.400 eingeben.'
         : 'Wiederholungen müssen eine ganze Zahl zwischen 1 und 1.000 sein.',
     };
   }
@@ -117,7 +121,7 @@ export function formatSetWeight(setItem) {
 
 export function formatSetSummary(setItem) {
   if (isDurationSet(setItem)) {
-    return `${setItem.durationSeconds} s${!isWeightlessSet(setItem) && Number(setItem.weight) ? ` · ${formatSetWeight(setItem)}` : ''}`;
+    return `${numberFormat.format(setItem.durationSeconds)} s${!isWeightlessSet(setItem) && Number(setItem.weight) ? ` · ${formatSetWeight(setItem)}` : ''}`;
   }
 
   if (isWeightlessSet(setItem)) return `${setItem.reps} Wdh.`;

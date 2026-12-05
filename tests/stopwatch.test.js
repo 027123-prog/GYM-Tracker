@@ -45,6 +45,9 @@ test('guided countdown reduces the fill to zero and still saves actual time befo
   assert.deepEqual(getStopwatchCountdown(40, 43), { seconds: 0, fraction: 0 });
   assert.equal(createStopwatchSetPayload({ weightMode: 'none' }, 39.9).durationSeconds, 39);
   assert.equal(createStopwatchSetPayload({ weightMode: 'none' }, 43).durationSeconds, 43);
+  assert.deepEqual(getStopwatchCountdown(42.5, 42), { seconds: 0.5, fraction: 5 / 425 });
+  assert.equal(createStopwatchSetPayload({ weightMode: 'none' }, 42.4, 0.5).durationSeconds, 42);
+  assert.equal(createStopwatchSetPayload({ weightMode: 'none' }, 42.7, 0.5).durationSeconds, 42.5);
 });
 
 test('a plank stopwatch creates a new duration set and strips stale identity, repetitions and comments', () => {

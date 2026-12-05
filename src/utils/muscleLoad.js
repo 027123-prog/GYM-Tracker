@@ -1,6 +1,7 @@
 // Display heuristics, not measured fatigue or recovery. No state/storage writes.
 import { CHEST_LOAD_PROFILES, CHEST_REGION_LABELS, resolveChestProfile } from '../data/chestRegions';
 import { muscleColorStrength, muscleLoadColor } from './muscleLoadColor';
+import { validDurationSeconds } from './setMeasurements';
 export { muscleLoadColor } from './muscleLoadColor';
 
 export const MUSCLE_LOAD_VERSION = 'activity-5';
@@ -93,7 +94,7 @@ function describeSet(set, entry, mapping, exercise) {
   if (set.measurementType && !['reps', 'duration'].includes(set.measurementType)) return { excluded: 'unknown_measurement' };
   const duration = set.measurementType === 'duration';
   const quantity = duration ? set.durationSeconds : set.reps;
-  if (!number(quantity) || !Number.isInteger(quantity) || quantity < 1 || quantity > (duration ? 86400 : 1000)) return { excluded: 'invalid_quantity' };
+  if (duration ? !validDurationSeconds(quantity) : !number(quantity) || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000) return { excluded: 'invalid_quantity' };
   const mode = set.weightMode || 'legacy';
   if (!['legacy', 'normal', 'paired', 'bodyweight', 'none'].includes(mode)) return { excluded: 'unknown_load_mode' };
   const weight = mode === 'none' ? 0 : set.weight;

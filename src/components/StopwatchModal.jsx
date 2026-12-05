@@ -179,7 +179,8 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
       setElapsedSeconds(stoppedSecondsRef.current);
     }
 
-    const payload = createStopwatchSetPayload(runLoadRef.current, stoppedSecondsRef.current);
+    const step = Number.isInteger(runTargetRef.current) || runTargetRef.current == null ? 1 : 0.5;
+    const payload = createStopwatchSetPayload(runLoadRef.current, stoppedSecondsRef.current, step);
     if (!payload) {
       setError('Gewicht prüfen und Stoppuhr erneut öffnen.');
       return;
@@ -242,7 +243,7 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
           style={{ transform: `scaleY(${countdown.fraction})` }} />
       )}
       <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-2 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
-        <h2 id="stopwatch-title" className={`pt-2 text-sm font-bold ${countdown ? 'text-white' : 'text-muted'}`}>{exerciseName || 'Stoppuhr'}{target ? ` · Ziel ${target} s` : ''}</h2>
+        <h2 id="stopwatch-title" className={`pt-2 text-sm font-bold ${countdown ? 'text-white' : 'text-muted'}`}>{exerciseName || 'Stoppuhr'}{target ? ` · Ziel ${target.toLocaleString('de-DE')} s` : ''}</h2>
         <button type="button" {...controlPressHandlers(onClose)} className="icon-button" aria-label={phase === 'saved' ? 'Stoppuhr schließen' : 'Stoppuhr abbrechen'}>×</button>
       </div>
 

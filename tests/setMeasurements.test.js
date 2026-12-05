@@ -27,7 +27,10 @@ test('duration is explicit, validated separately, and never multiplied into rep 
   assert.equal(getSetRepVolume({ ...result.values, reps: 45 }), 0, 'even malformed duration metadata must not inflate volume');
   assert.equal(formatSetSummary({ measurementType: 'duration', durationSeconds: 30, weight: 0 }), '30 s');
 
-  for (const value of [0, -1, 1.5, 86401, 'invalid', '']) {
+  const halfSecond = prepareSetValues({ weight: 0, measurementType: 'duration', durationSeconds: '42,5' });
+  assert.equal(halfSecond.values.durationSeconds, 42.5);
+  assert.equal(formatSetSummary(halfSecond.values), '42,5 s');
+  for (const value of [0, -1, 1.25, 86401, 'invalid', '']) {
     assert.ok(prepareSetValues({ weight: 0, measurementType: 'duration', durationSeconds: value }).error);
   }
 });
@@ -143,7 +146,7 @@ test('no-weight sets validate only their quantity and strip stale load metadata'
   for (const reps of [0, -1, 1.5, 1001, '', 'invalid']) {
     assert.ok(prepareSetValues({ weightMode: 'none', reps }).error);
   }
-  for (const durationSeconds of [0, -1, 1.5, 86401, '', 'invalid']) {
+  for (const durationSeconds of [0, -1, 1.25, 86401, '', 'invalid']) {
     assert.ok(prepareSetValues({ weightMode: 'none', measurementType: 'duration', durationSeconds }).error);
   }
 });

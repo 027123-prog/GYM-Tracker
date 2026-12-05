@@ -18,7 +18,7 @@ test('guided bands are derived separately from template prescriptions and workou
     { name: 'A', exerciseTemplates: [{ exerciseId: 'row', name: 'Rudern', repScheme: '3 × 8–12 je Seite · ca. 2 RIR' }] },
   ] };
   const state = normalizeAppState(raw);
-  assert.equal(guidedRepScheme(exercise, state.templates[0].exerciseTemplates[0].repScheme), '3 × 6–9 je Seite · ca. 2 RIR');
+  assert.equal(guidedRepScheme(exercise, state.templates[0].exerciseTemplates[0].repScheme), '3 × 7–9 je Seite · ca. 2 RIR');
   assert.equal(state.templates[0].exerciseTemplates[0].repScheme, '3 × 8–12 je Seite · ca. 2 RIR');
   assert.equal(state.workouts[0].exercises[0].targetRepScheme, entry.targetRepScheme);
   assert.equal(raw.templates[0].exerciseTemplates[0].repScheme, '3 × 8–12 je Seite · ca. 2 RIR');
@@ -34,10 +34,10 @@ test('guided bands are derived separately from template prescriptions and workou
 
 test('exercises inserted into a guided workout receive their own bands and a manageable load', () => {
   const free = { ...entry, targetRepScheme: '' };
-  assert.deepEqual([create([], exercise, free).min, create([], exercise, free).max], [6, 9]);
-  const history = [workout('2026-09-19', { ...free, sets: [set(30, 8), set(40, 5), set(40, 5)] })];
+  assert.deepEqual([create([], exercise, free).min, create([], exercise, free).max], [7, 9]);
+  const history = [workout('2026-09-19', { ...free, sets: [set(30, 9), set(40, 5), set(40, 5)] })];
   const next = create(history, exercise, free);
-  assert.deepEqual([next.load, next.amounts], [30, [6, 6]]);
+  assert.deepEqual([next.load, next.amounts], [30, [7, 7]]);
 });
 
 test('seed uses repeated loads across recent comparable workout days and ignores drafts, other variants and isolated peaks', () => {
@@ -83,7 +83,7 @@ test('a personal start sets only the first guided target, with no earned progres
   assert.equal(create([once], ex).load, 42);
   assert.equal(create([once, logged('2026-09-19', false)], ex).load, 40);
   const advanced = create([once, logged('2026-09-19', true)], ex);
-  assert.deepEqual([advanced.load, advanced.amounts, advanced.confirmed], [42, [6, 6], false]);
+  assert.deepEqual([advanced.load, advanced.amounts, advanced.confirmed], [42, [7, 7], false]);
   assert.deepEqual(create([logged('2026-09-19', false, [7, 7])], ex).amounts, [7, 7]);
   assert.deepEqual(create([logged('2026-04-01', true), free], ex).amounts, [7, 7]);
   assert.deepEqual(guidedStart.amounts, [9, 9]);
@@ -95,7 +95,7 @@ test('personal starts survive backup, require the planned scope and reject inval
   const [restored] = parseBackupPayload(JSON.stringify(payload)).exercises;
   assert.deepEqual(restored.guidedStart, start);
   assert.deepEqual(create([], restored).amounts, [8, 7]);
-  for (const patch of [{ templateId: 'B' }, { variantKey: 'other' }, { mode: 'paired' }, { min: 7 }, { max: 10 }, { amounts: [8] }]) {
+  for (const patch of [{ templateId: 'B' }, { variantKey: 'other' }, { mode: 'paired' }, { min: 5 }, { max: 10 }, { amounts: [8] }]) {
     assert.equal(create([], { ...exercise, guidedStart: { ...start, ...patch } }).load, null);
   }
   for (const patch of [{ load: -1 }, { amounts: [5, 7] }, { amounts: [] }, { from: 'tomorrow' }, { duration: true }]) {
@@ -120,12 +120,12 @@ test('a dated start replaces earlier targets, retaining warmups and counting onl
   assert.deepEqual(goalOn('2026-09-12', history).amounts, [9, 8]);
   const first = goalOn('2026-09-15', history);
   assert.deepEqual([first.load, first.amounts, first.confirmed, first.warmups],
-    [32, [6, 6], false, [{ load: 16, reps: 7 }]]);
+    [32, [7, 7], false, [{ load: 16, reps: 7 }]]);
   // Even an identical target completed before the start date earns no confirmation towards it.
   history.push(logged('2026-09-14', first));
-  assert.deepEqual(goalOn('2026-09-15', history).amounts, [6, 6]);
+  assert.deepEqual(goalOn('2026-09-15', history).amounts, [7, 7]);
   history.push(logged('2026-09-16', first));
-  assert.deepEqual(goalOn('2026-09-18', history).amounts, [7, 6]);
+  assert.deepEqual(goalOn('2026-09-18', history).amounts, [8, 7]);
   assert.deepEqual(history[0].exercises[0].goal, previous);
 });
 
@@ -153,7 +153,7 @@ test('one reached ceiling at a matching load advances weight and restarts the ra
   const incomplete = workout('2026-09-15', { ...history[0].exercises[0], sets: [set(40, 9), set(40, 8)] });
   assert.equal(create([incomplete]).load, 40);
   const next = create(history);
-  assert.deepEqual([next.load, next.amounts, next.step], [42, [6, 6], 'weight']);
+  assert.deepEqual([next.load, next.amounts, next.step], [42, [7, 7], 'weight']);
   const held = create(history, { ...exercise, weightOptions: [45] });
   assert.deepEqual([held.load, held.amounts, held.step], [40, [9, 9], 'hold']);
 });
@@ -194,6 +194,18 @@ test('the 5–7 range carries earned targets forward from saved 5–8 goals', ()
   }
 });
 
+test('raising the floor of a saved 6–9 plan preserves the load and already reached targets', () => {
+  const previous = { ...starting(), min: 6 };
+  const logged = (amounts, reps) => workout('2026-09-19', {
+    ...entry, goal: { ...previous, amounts, confirmed: true }, sets: reps.map(count => set(40, count)),
+  });
+  const low = create([logged([7, 6], [7, 6])]);
+  assert.deepEqual([low.load, low.amounts, low.min], [40, [7, 7], 7]);
+  assert.deepEqual(create([logged([8, 8], [8, 8])]).amounts, [9, 8]);
+  const heavier = create([logged([9, 9], [9, 9])]);
+  assert.deepEqual([heavier.load, heavier.amounts], [42, [7, 7]]);
+});
+
 test('heavy barbell squats use a five-kilo step while lighter and other barbell lifts keep smaller steps', () => {
   for (const [name, load, nextLoad] of [
     ['Kniebeuge - Langhantel', 70, 75],
@@ -210,6 +222,40 @@ test('heavy barbell squats use a five-kilo step while lighter and other barbell 
     const next = create([atCeiling], ex, lift);
     assert.deepEqual([next.load, next.amounts], [nextLoad, [goal.min, goal.min]]);
   }
+});
+
+test('prescribed increments still require both work sets at the ceiling', () => {
+  const facePull = { ...exercise, name: 'Face Pull', weightOptions: [12.5, 15],
+    guidedProgression: { minReps: 8, maxReps: 12, weightStep: 2.5 } };
+  const target = { ...create([], facePull), load: 12.5, amounts: [12, 12], confirmed: true };
+  const session = second => workout('2026-09-19', {
+    ...entry, goal: target, sets: [set(12.5, 12), set(12.5, second)],
+  });
+  const held = create([session(11)], facePull);
+  assert.deepEqual([held.load, held.amounts], [12.5, [12, 12]]);
+  const raised = create([session(12)], facePull);
+  assert.deepEqual([raised.load, raised.amounts], [15, [8, 8]]);
+});
+
+test('custom progression supports a half-second increment and round-trips the timed goal', () => {
+  const side = { id: 'side', name: 'Side Plank', settings: { loadType: 'none', measurementType: 'duration' },
+    guidedProgression: { timeStep: 2.5 } };
+  const sideEntry = { ...entry, exerciseId: side.id, name: side.name, targetRepScheme: '2 Haltesätze je Seite' };
+  const start = create([], side, sideEntry);
+  const sets = Array.from({ length: 4 }, () => ({ measurementType: 'duration', weightMode: 'none', durationSeconds: 40 }));
+  const history = ['2026-09-12', '2026-09-19'].map(day => workout(day, {
+    ...sideEntry, goal: { ...start, confirmed: true }, sets,
+  }));
+  const progressed = create(history, side, sideEntry);
+  assert.deepEqual(progressed.amounts, [42.5, 40]);
+  assert.equal(formatNextGoalSet({ ...sideEntry, goal: progressed }), '42,5 s je Seite');
+  const saved = parseBackupPayload(JSON.stringify(createBackupPayload({
+    exercises: [side], workouts: [workout('2026-09-22', { ...sideEntry, goal: progressed,
+      sets: [{ ...sets[0], durationSeconds: 42.5 }] })],
+  })));
+  assert.deepEqual(saved.exercises[0].guidedProgression, side.guidedProgression);
+  assert.deepEqual(saved.workouts[0].exercises[0].goal.amounts, [42.5, 40]);
+  assert.equal(saved.workouts[0].exercises[0].sets[0].durationSeconds, 42.5);
 });
 
 test('repeat recent ascending warmups, excluding a drop set, and switch to work on save or skip', () => {
@@ -298,13 +344,13 @@ test('a machine uses its next known size, dumbbells use small per-hand steps and
   const ceiling = { ...starting(), load: 60, amounts: [9, 9], confirmed: true };
   const cycle = (goal, sets) => ['2026-09-12', '2026-09-19'].map(day => workout(day, { ...entry, goal, sets }));
   const next = create(cycle(ceiling, [set(60, 9), set(60, 9)]), machine);
-  assert.deepEqual([next.load, next.amounts], [65, [6, 6]]);
+  assert.deepEqual([next.load, next.amounts], [65, [7, 7]]);
   const pair = { ...exercise, settings: { loadType: 'paired' }, weightOptions: [24, 28, 32] };
   const dbSet = set(32, 9, { weightMode: 'paired' });
   const dumbbell = create(cycle({ ...ceiling, mode: 'paired', load: 32 }, [dbSet, dbSet]), pair);
-  assert.deepEqual([dumbbell.load, dumbbell.amounts], [34, [6, 6]]);
+  assert.deepEqual([dumbbell.load, dumbbell.amounts], [34, [7, 7]]);
   const intro = create([workout('2026-09-20', { ...entry, sets: [set(30, 10), set(50, 7)] })]);
-  assert.deepEqual([intro.load, intro.amounts, intro.step], [30, [6, 6], 'intro']);
+  assert.deepEqual([intro.load, intro.amounts, intro.step], [30, [7, 7], 'intro']);
 });
 
 test('the whole tab credits warmups while reserve remains tied to work, including skips and edits', () => {
