@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepareSetValues } from '../src/utils/setMeasurements.js';
-import { createStopwatchSetPayload, formatStopwatchTime, getStopwatchCountdown, getStopwatchElapsedSeconds, MAX_STOPWATCH_SECONDS } from '../src/utils/stopwatch.js';
+import { createStopwatchSetPayload, formatStopwatchTime, getStopwatchCountdown, getStopwatchElapsedSeconds, getStopwatchRunSeconds, MAX_STOPWATCH_SECONDS } from '../src/utils/stopwatch.js';
 
 test('elapsed time keeps tenths from timestamps even after a background pause', () => {
   const startedAt = 100000;
@@ -37,7 +37,17 @@ test('precise stopped display remains independent of canonical whole-second stor
   assert.equal(firstPayload.durationSeconds, 2);
 });
 
-test('guided countdown reduces the fill to zero and still saves actual time before or after the target', () => {
+test('guided runs stop at the exact deadline even if the next tick arrives late', () => {
+  const load = { weightMode: 'none' };
+  for (const [seconds, elapsed, expected] of [[45, 60000, 45], [42.5, 42500, 42.5], [42.5, 69300, 42.5],
+    [42.5, 42100, 42], [40, 39000, 39], [null, 69300, 69]]) {
+    const stopped = getStopwatchRunSeconds(1000, seconds, 1000 + elapsed);
+    const step = seconds === 42.5 ? 0.5 : 1;
+    assert.equal(createStopwatchSetPayload(load, stopped, step).durationSeconds, expected);
+  }
+});
+
+test('countdown reduces the fill to zero and the raw payload formatter keeps its input precision', () => {
   assert.equal(getStopwatchCountdown(undefined, 2), null);
   assert.deepEqual(getStopwatchCountdown(40, 0), { seconds: 40, fraction: 1 });
   assert.deepEqual(getStopwatchCountdown(40, 10), { seconds: 30, fraction: 0.75 });

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { formatNextGoalSet, formatWorkoutGoal, getGoalProgress, validWorkoutGoal } from '../utils/workoutGoals';
+import { formatNextGoalSet, formatWorkoutGoal, getGoalProgress, usesAchievedReps, validWorkoutGoal } from '../utils/workoutGoals';
 
 
 function GoalEditor({ goal, settings, onSave, onClose }) {
@@ -70,7 +70,7 @@ export default function WorkoutGoal({ exercise, settings, onChange }) {
           {onChange && <>
             {goal.load === null && <p className="text-xs text-muted">Der erste Arbeitssatz legt dein Startgewicht fest. Aufwärmsätze bitte markieren.</p>}
             {goal.perSide && <p className="text-xs text-muted">{goal.duration
-              ? 'Jede Seite einzeln speichern. Links und rechts abwechseln oder L/R im Kommentar angeben.'
+              ? 'Die Stoppuhr wechselt die Seite nach jedem Satz. Vor dem Start kannst du die Seite wählen und sie später am Satz ändern.'
               : 'Je Satz beide Seiten trainieren. Die kleinere Wiederholungszahl einmal eintragen.'}</p>}
             {goal.step === 'intro' && <p className="text-xs text-muted">Für diese Variante fehlt eine vergleichbare Arbeitsserie. Der Einstieg nutzt das leichtere Gewicht aus deiner letzten Einheit.</p>}
             {goal.step === 'weight' && <p className="text-xs text-muted">Kleiner Gewichtsschritt. Falls die Stufe fehlt, kannst du das Ziel am Gerät anpassen.</p>}
@@ -82,7 +82,9 @@ export default function WorkoutGoal({ exercise, settings, onChange }) {
             <p className="text-xs text-muted">{goal.scheme || `Bereich ${goal.min}–${goal.max} ${goal.duration ? 'Sekunden' : 'Wdh.'}`}</p>
             <details className="text-xs text-muted">
               <summary className="cursor-pointer">Wann steigt mein Ziel?</summary>
-              <p className="mt-1">{goal.duration
+              <p className="mt-1">{usesAchievedReps(goal)
+                ? 'Erreichst du alle Satzziele mit dem Zielgewicht, zählt die tatsächlich geschaffte Wiederholungszahl je Satz bis zur Obergrenze. Der schwächere Satz bekommt als Nächstes eine Wiederholung mehr. Bei Gleichstand steigt der erste Satz.'
+                : goal.duration
                 ? `Erreichst du dein Ziel ${frequency}, steigt die Zielzeit in einem Satz um ${(goal.timeStep ?? 2).toLocaleString('de-DE')} Sekunden.`
                 : `Erreichst du alle Arbeitssätze ${frequency}, steigt das Ziel um eine Wiederholung ${goal.progressAllSets ? 'pro Satz' : 'in einem Satz'}. Das geht so weiter, bis alle Sätze die Obergrenze erreichen.`}
                 {' '}{goal.progressByTime ? 'Beide Seiten haben dieselbe Zielzeit. Gesteigert wird die Haltedauer.' : goal.duration || goal.mode === 'none' || (goal.mode === 'bodyweight' && settings?.loadType !== 'bodyweight-added') ? 'Am oberen Ende bleibt das Ziel stehen.'

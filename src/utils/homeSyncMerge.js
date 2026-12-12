@@ -7,7 +7,7 @@ const collectionKeys = new Map([
 ]);
 const fieldNames = new Map(Object.entries({
   name: 'Name', sets: 'Sätze', reps: 'Wiederholungen', weight: 'Gewicht', comment: 'Kommentar',
-  durationSeconds: 'Haltedauer', repScheme: 'Satzvorgabe', targetRepScheme: 'Satzvorgabe',
+  durationSeconds: 'Haltedauer', side: 'Seite', repScheme: 'Satzvorgabe', targetRepScheme: 'Satzvorgabe',
   setupNotes: 'Geräteeinstellung', exercises: 'Übungen', exerciseTemplates: 'Planübungen',
   workouts: 'Trainings', templates: 'Vorlagen', maxStrengthRecords: 'Kraftwerte', notes: 'Notizen',
   goal: 'Trainingsziel', amounts: 'Satzziele', load: 'Arbeitsgewicht', confirmed: 'Reserve',

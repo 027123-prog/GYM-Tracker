@@ -121,7 +121,8 @@ export function formatSetWeight(setItem) {
 
 export function formatSetSummary(setItem) {
   if (isDurationSet(setItem)) {
-    return `${numberFormat.format(setItem.durationSeconds)} s${!isWeightlessSet(setItem) && Number(setItem.weight) ? ` · ${formatSetWeight(setItem)}` : ''}`;
+    const side = setItem.side === 'left' ? ' · Links' : setItem.side === 'right' ? ' · Rechts' : '';
+    return `${numberFormat.format(setItem.durationSeconds)} s${side}${!isWeightlessSet(setItem) && Number(setItem.weight) ? ` · ${formatSetWeight(setItem)}` : ''}`;
   }
 
   if (isWeightlessSet(setItem)) return `${setItem.reps} Wdh.`;

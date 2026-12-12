@@ -10,7 +10,7 @@ import { clearStoredActiveWorkoutId, readStoredActiveWorkoutId, storeActiveWorko
 import { finishWorkoutRecord, resumeWorkoutRecord, setRecordingTime } from '../utils/workoutLifecycle';
 import { getNewExerciseVariant } from '../utils/muscleAssignments';
 import { applyTrainingPlanImport } from '../utils/trainingPlanImport';
-import { createWorkoutGoal, goalAfterSetSave, validWorkoutGoal } from '../utils/workoutGoals';
+import { createWorkoutGoal, goalAfterSetSave, timedSidePlan, validWorkoutGoal } from '../utils/workoutGoals';
 import { getReplacementEntryId, snapshotGuidedPlan } from '../utils/workoutPresentation';
 
 const AppContext = createContext(null);
@@ -27,7 +27,9 @@ function createWorkoutEntry(exercise, workouts, context, options = {}) {
     sets: [],
     ...(variantKey ? { variantKey } : {}),
   };
-  return context.guided ? { ...entry, goal: createWorkoutGoal(exercise, entry, workouts, context) } : entry;
+  if (!context.guided) return entry;
+  const goal = createWorkoutGoal(exercise, entry, workouts, context);
+  return { ...entry, targetRepScheme: goal.scheme, goal };
 }
 
 function getLastMachineSettings(workouts, exerciseId) {
@@ -545,12 +547,15 @@ export function AppProvider({ children }) {
           }
 
           const existingSet = exercise.sets.find((setItem) => setItem.id === payload.id);
+          const side = payload.side ?? existingSet?.side
+            ?? (!payload.id && values.measurementType === 'duration' ? timedSidePlan(exercise)?.next.side : undefined);
           const nextSet = {
             ...(existingSet?.setType ? { setType: existingSet.setType } : {}),
             ...(existingSet?.invalid ? { invalid: true } : {}),
             ...(existingSet?.rir != null ? { rir: existingSet.rir } : {}),
             id: payload.id ?? createId('set'),
             ...values,
+            ...(values.measurementType === 'duration' && ['left', 'right'].includes(side) ? { side } : {}),
             ...(['work', 'warmup'].includes(payload.setType) ? { setType: payload.setType } : {}),
             comment: payload.comment?.trim() ?? '',
             seatHeight: existingSet?.seatHeight ?? '',

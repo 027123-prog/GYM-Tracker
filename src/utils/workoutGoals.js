@@ -29,8 +29,15 @@ function exerciseRange(exercise) {
   return [7, 9];
 }
 
+function isSidePlank(exercise) {
+  return exercise?.settings?.measurementType === 'duration'
+    && ['none', 'bodyweight'].includes(exercise.settings.loadType)
+    && /^(?:side[ -]?planks?|seitst(?:ü|ue)tz)$/i.test(exercise.name?.trim());
+}
+
 // Derive a guided prescription without editing the source template.
 export function guidedRepScheme(exercise, scheme) {
+  if (isSidePlank(exercise)) return ['2 Haltesätze je Seite', ...(scheme || '').split('·').slice(1).map(part => part.trim())].join(' · ');
   if (!exercise || exercise.settings?.measurementType === 'duration' || !scheme) return scheme;
   const [head, ...notes] = scheme.split('·');
   if (/\b(?:sek|s|min|meter)\b/i.test(head)) return scheme;
@@ -42,6 +49,16 @@ export function guidedRepScheme(exercise, scheme) {
     main = `Zunächst ${count} × ${min}, später ${count} × ${min}–${max} `;
   }
   return [main, ...notes].join('·').trim();
+}
+
+export function guidedTemplates(templates, exercises) {
+  const library = new Map(exercises.map(exercise => [exercise.id, exercise]));
+  return templates.map(template => ({
+    ...template,
+    exerciseTemplates: template.exerciseTemplates.map(slot => ({
+      ...slot, repScheme: guidedRepScheme(library.get(slot.exerciseId), slot.repScheme),
+    })),
+  }));
 }
 
 function prescription(scheme, duration, exercise) {
@@ -100,7 +117,8 @@ export function validWarmupPlan(plan) {
     && validWarmupSteps(plan.sets) && plan.sets.length > 0;
 }
 
-function withWarmups(goal, history, plan) {
+function withWarmups(goal, history, exercise) {
+  const plan = exercise.warmupPlan;
   if (goal.duration || !['normal', 'paired'].includes(goal.mode)) return goal;
   if (validWarmupPlan(plan) && plan.variantKey === goal.variant && plan.mode === goal.mode) {
     const warmups = plan.sets.filter(step => goal.load === null || step.load <= goal.load)
@@ -123,6 +141,9 @@ function withWarmups(goal, history, plan) {
     if (set.weight < 0 || set.weight > 2000 || set.reps > 1000 || warmups.length >= 20) break;
     if (goal.load !== null && (set.weight > goal.load || (!explicit && set.weight === goal.load))) break;
     warmups.push({ load: set.weight, reps: set.reps });
+    // Keep only the first light step when learning Face Pull warmups from history.
+    // An explicitly configured plan above always takes precedence.
+    if (/^face[ -]?pulls?\b/i.test(exercise.name?.trim())) break;
   }
   return warmups.length ? { ...goal, warmups } : goal;
 }
@@ -189,6 +210,14 @@ function seedGoal(goal, history, initialPhase) {
   return { ...goal, load, amounts: goal.amounts.map(() => start) };
 }
 
+export function recordedSide(set) {
+  if (set?.side === 'left' || set?.side === 'right') return set.side;
+  const note = (set?.comment || '').trim();
+  if (/^(?:l|links)\b/i.test(note)) return 'left';
+  if (/^(?:r|rechts)\b/i.test(note)) return 'right';
+  return undefined;
+}
+
 function goalSetGroups(entry, atTargetLoad = true) {
   const goal = entry.goal;
   const bilateralTime = goal.duration && goal.perSide;
@@ -198,13 +227,32 @@ function goalSetGroups(entry, atTargetLoad = true) {
   let nextSide = 0;
   if (bilateralTime) {
     for (const set of sets) {
-      const note = (set.comment || '').trim();
-      const side = /^(?:l|links)\b/i.test(note) ? 0 : /^(?:r|rechts)\b/i.test(note) ? 1 : nextSide;
+      const label = recordedSide(set);
+      const side = label === 'left' ? 0 : label === 'right' ? 1 : nextSide;
       groups[side].push(set);
       nextSide = 1 - side;
     }
   }
+  if (bilateralTime && groups[0].length !== groups[1].length) {
+    nextSide = groups[0].length < groups[1].length ? 0 : 1;
+  }
   return { groups, nextSide };
+}
+
+// Each side has its own sequence. A short hold still consumes that attempt.
+export function timedSidePlan(entry) {
+  if (!entry.goal?.duration || !entry.goal.perSide) return null;
+  const { groups, nextSide } = goalSetGroups(entry);
+  const targets = entry.goal.amounts;
+  const sides = ['left', 'right'].map((side, index) => {
+    const count = groups[index].length;
+    return {
+      side, label: index === 0 ? 'Links' : 'Rechts', round: count + 1,
+      seconds: targets[count] ?? nextGoalQuantity(entry, index),
+      finished: count >= targets.length,
+    };
+  });
+  return { sides, next: sides[nextSide], total: targets.length };
 }
 
 export function getGoalProgress(entry) {
@@ -368,8 +416,7 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
   const plan = prescription(scheme, duration, exercise);
   const type = exercise.settings?.loadType || 'normal';
   const mode = type.startsWith('bodyweight') ? 'bodyweight' : type;
-  const progressByTime = duration && ['none', 'bodyweight'].includes(type)
-    && /^(?:side[ -]?planks?|seitst(?:ü|ue)tz)$/i.test(exercise.name?.trim());
+  const progressByTime = isSidePlank(exercise);
   const goal = {
     mode, duration, scheme, variant: entry.variantKey || '', perSide: plan.perSide,
     factor: mode === 'bodyweight' ? (exercise.settings?.bodyweightPercent || 100) / 100 : null,
@@ -377,7 +424,6 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
     min: plan.min, max: plan.max, amounts: Array(plan.count).fill(plan.min),
     ...(progressByTime ? {
       progressByTime: true, perSide: true, min: 1, max: 86400, amounts: [40, 40],
-      scheme: ['2 Haltesätze je Seite', ...scheme.split('·').slice(1).map(part => part.trim())].join(' · '),
     } : {}),
     ...(duration && progression.timeStep ? { timeStep: progression.timeStep } : {}),
     ...(!duration && progression.progressAllSets ? { progressAllSets: true } : {}),
@@ -393,11 +439,11 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
   const previous = guided[0];
   if (!samePlan(previous?.entry.goal, goal, customRange)) {
     if (useStart && !hasGuidedWork(workouts, exercise.id, goal, templateId, id, from, now)) {
-      return withWarmups({ ...goal, load: start.load, amounts: carryGoalAmounts(start, goal) }, history, exercise.warmupPlan);
+      return withWarmups({ ...goal, load: start.load, amounts: carryGoalAmounts(start, goal) }, history, exercise);
     }
     if (progressByTime) return goal;
     const seedHistory = /vorermüdung/i.test(scheme) ? scoped : history;
-    return withWarmups(seedGoal(goal, seedHistory.filter(h => !h.entry.skipped), plan.initialPhase), history, exercise.warmupPlan);
+    return withWarmups(seedGoal(goal, seedHistory.filter(h => !h.entry.skipped), plan.initialPhase), history, exercise);
   }
   const last = previous.entry.goal;
   const next = { ...goal, load: last.load, amounts: carryGoalAmounts(last, goal) };
@@ -408,11 +454,23 @@ export function createWorkoutGoal(exercise, entry, workouts, { date, id, templat
       !prior.amounts.every((value, i) => Math.min(value, next.max) === next.amounts[i]) || !getGoalProgress(h.entry).complete) break;
     days.add(h.day);
     if (days.size >= next.confirmations) {
+      // Credit the best matching work sets once, then take the normal progression
+      // step. Keep timed holds and repeated-confirmation plans on their own rules.
+      if (usesAchievedReps(next)) {
+        const [work] = goalSetGroups(h.entry).groups;
+        const achieved = sortedQuantities(work, prior).slice(0, next.amounts.length);
+        next.amounts = achieved.map(value => Math.min(value, next.max));
+      }
       advanceGoal(next, exercise);
       break;
     }
   }
-  return withWarmups(next, history, exercise.warmupPlan);
+  return withWarmups(next, history, exercise);
+}
+
+export function usesAchievedReps(goal) {
+  return !goal.duration && !goal.progressAllSets && goal.confirmations === 1
+    && ['normal', 'paired'].includes(goal.mode);
 }
 
 export function formatWorkoutGoal(goal) {
@@ -434,10 +492,10 @@ export function formatNextGoalSet(entry) {
   if (!openSides.includes(true)) {
     return getGoalProgress(entry).complete ? 'Ziel erreicht ✓' : 'Arbeitssätze erledigt · Ziel verfehlt';
   }
-  const remainingSide = groups.length === 2 && openSides.includes(false) ? openSides.indexOf(true) : undefined;
-  const sideLabel = remainingSide === undefined ? (goal.perSide ? ' je Seite' : '') : [' links', ' rechts'][remainingSide];
+  const plan = timedSidePlan(entry);
+  const sideLabel = plan ? ` · ${plan.next.label} · Satz ${plan.next.round}/${plan.total}` : goal.perSide ? ' je Seite' : '';
   const load = warmup?.load ?? goal.load;
-  const quantity = warmup?.reps ?? nextGoalQuantity(entry, remainingSide);
+  const quantity = warmup?.reps ?? plan?.next.seconds ?? nextGoalQuantity(entry);
   let weight = '';
   if (goal.mode === 'paired' && load !== null) weight = `2 × ${kg.format(load / 2)} kg × `;
   if (goal.mode === 'normal' && load !== null) weight = `${kg.format(load)} kg × `;

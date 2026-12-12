@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatSetWeight, isWeightlessSet } from '../utils/setMeasurements';
-import { createStopwatchSetPayload, formatStopwatchTime, getStopwatchCountdown, getStopwatchElapsedSeconds } from '../utils/stopwatch';
+import { createStopwatchSetPayload, formatStopwatchTime, getStopwatchCountdown, getStopwatchRunSeconds } from '../utils/stopwatch';
 
 function controlPressHandlers(action) {
   return {
@@ -21,12 +21,15 @@ function controlPressHandlers(action) {
   };
 }
 
-export default function StopwatchModal({ isOpen, exerciseName, loadValues, targetSeconds, onClose, onSave, onEditLoad }) {
+export default function StopwatchModal({ isOpen, exerciseName, loadValues, targetSeconds, sidePlan, onClose, onSave, onEditLoad }) {
   const [phase, setPhase] = useState('ready');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [tapFeedback, setTapFeedback] = useState(false);
+  const [selectedSide, setSelectedSide] = useState(null);
+  const pendingSide = sidePlan?.sides.find(item => item.side === selectedSide) ?? sidePlan?.next;
+  const runSideRef = useRef(null);
   const dialogRef = useRef(null);
   const timerButtonRef = useRef(null);
   const startedAtRef = useRef(null);
@@ -55,6 +58,9 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
     startedAtRef.current = null;
     stoppedSecondsRef.current = 0;
     runLoadRef.current = null;
+    runTargetRef.current = null;
+    runSideRef.current = null;
+    setSelectedSide(null);
     saveInProgressRef.current = false;
     setPhase('ready');
     setElapsedSeconds(0);
@@ -67,11 +73,64 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
     };
   }, [isOpen]);
 
+  const stopAndSave = useCallback(async () => {
+    if (saveInProgressRef.current || !['running', 'stopped'].includes(phaseRef.current)) return;
+    if (phaseRef.current === 'running') {
+      stoppedSecondsRef.current = getStopwatchRunSeconds(startedAtRef.current, runTargetRef.current);
+      // A double tap isn't a one-second hold. No valid set can be shorter than 1 s.
+      if (runTargetRef.current != null && stoppedSecondsRef.current < 1) {
+        phaseRef.current = 'ready';
+        setPhase('ready');
+        setElapsedSeconds(0);
+        setError('Unter einer Sekunde · Kein Satz gespeichert');
+        return;
+      }
+      phaseRef.current = 'stopped';
+      setPhase('stopped');
+      setElapsedSeconds(stoppedSecondsRef.current);
+    }
+
+    const step = Number.isInteger(runTargetRef.current) || runTargetRef.current == null ? 1 : 0.5;
+    const payload = createStopwatchSetPayload(runLoadRef.current, stoppedSecondsRef.current, step);
+    if (!payload) {
+      setError('Gewicht prüfen und Stoppuhr erneut öffnen.');
+      return;
+    }
+
+    if (runTargetRef.current != null) payload.setType = 'work';
+    if (runSideRef.current) payload.side = runSideRef.current.side;
+    saveInProgressRef.current = true;
+    setSaving(true);
+    setError('');
+    const session = sessionRef.current;
+    try {
+      const savedId = await onSaveRef.current(payload);
+      if (session !== sessionRef.current) return;
+      if (savedId) {
+        phaseRef.current = 'saved';
+        setPhase('saved');
+        setSaving(false);
+        return;
+      }
+    } catch {
+      // Keep the measured duration available for another save attempt.
+    }
+    if (session !== sessionRef.current) return;
+    saveInProgressRef.current = false;
+    setSaving(false);
+    setError('Nicht gespeichert. Zum Wiederholen tippen.');
+  }, []);
+
   useEffect(() => {
     if (!isOpen || phase !== 'running') return undefined;
     const updateTime = () => {
-      if (phaseRef.current === 'running') setElapsedSeconds(getStopwatchElapsedSeconds(startedAtRef.current));
+      if (phaseRef.current !== 'running') return;
+      const target = runTargetRef.current;
+      const elapsed = getStopwatchRunSeconds(startedAtRef.current, target);
+      if (target != null && elapsed >= target) void stopAndSave();
+      else setElapsedSeconds(elapsed);
     };
+    updateTime();
     const intervalId = window.setInterval(updateTime, 100);
     document.addEventListener('visibilitychange', updateTime);
     window.addEventListener('focus', updateTime);
@@ -80,7 +139,7 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
       document.removeEventListener('visibilitychange', updateTime);
       window.removeEventListener('focus', updateTime);
     };
-  }, [isOpen, phase]);
+  }, [isOpen, phase, stopAndSave]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -141,7 +200,7 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
     };
   }, [isOpen]);
 
-  async function handleTap() {
+  function handleTap() {
     if (saveInProgressRef.current) return;
     window.clearTimeout(feedbackTimeoutRef.current);
     setTapFeedback(true);
@@ -151,6 +210,7 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
       startedAtRef.current = null;
       stoppedSecondsRef.current = 0;
       runLoadRef.current = null;
+      setSelectedSide(null);
       phaseRef.current = 'ready';
       setElapsedSeconds(0);
       setError('');
@@ -161,7 +221,8 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
 
     if (phaseRef.current === 'ready') {
       runLoadRef.current = { ...loadValues };
-      runTargetRef.current = targetSeconds;
+      runSideRef.current = pendingSide;
+      runTargetRef.current = pendingSide?.seconds ?? targetSeconds;
       startedAtRef.current = Date.now();
       stoppedSecondsRef.current = 0;
       phaseRef.current = 'running';
@@ -172,51 +233,19 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
       return;
     }
 
-    if (phaseRef.current === 'running') {
-      stoppedSecondsRef.current = getStopwatchElapsedSeconds(startedAtRef.current);
-      phaseRef.current = 'stopped';
-      setPhase('stopped');
-      setElapsedSeconds(stoppedSecondsRef.current);
-    }
-
-    const step = Number.isInteger(runTargetRef.current) || runTargetRef.current == null ? 1 : 0.5;
-    const payload = createStopwatchSetPayload(runLoadRef.current, stoppedSecondsRef.current, step);
-    if (!payload) {
-      setError('Gewicht prüfen und Stoppuhr erneut öffnen.');
-      return;
-    }
-
-    saveInProgressRef.current = true;
-    setSaving(true);
-    setError('');
-    const session = sessionRef.current;
-    try {
-      const savedId = await onSaveRef.current(payload);
-      if (session !== sessionRef.current) return;
-      if (savedId) {
-        phaseRef.current = 'saved';
-        setPhase('saved');
-        setSaving(false);
-        return;
-      }
-    } catch {
-      // Keep the measured duration available for another save attempt.
-    }
-    if (session !== sessionRef.current) return;
-    saveInProgressRef.current = false;
-    setSaving(false);
-    setError('Nicht gespeichert. Zum Wiederholen tippen.');
+    void stopAndSave();
   }
 
   if (!isOpen) return null;
-  const target = phase === 'ready' ? targetSeconds : runTargetRef.current;
+  const side = phase === 'ready' ? pendingSide : runSideRef.current;
+  const target = phase === 'ready' ? side?.seconds ?? targetSeconds : runTargetRef.current;
   const countdown = phase === 'ready' || phase === 'running' ? getStopwatchCountdown(target, elapsedSeconds) : null;
   const time = formatStopwatchTime(countdown?.seconds ?? elapsedSeconds);
   const [wholeTime, tenths] = time.split(',');
   const instruction = saving ? 'Speichert …'
-    : phase === 'saved' ? 'Gespeichert · Tippen zum Zurücksetzen'
+    : phase === 'saved' ? (elapsedSeconds === target ? 'Ziel erreicht · Gespeichert' : 'Gespeichert · Tippen zum Zurücksetzen')
     : phase === 'ready' ? 'Tippen zum Starten'
-    : countdown?.seconds === 0 ? 'Zielzeit erreicht · Tippen zum Speichern' : 'Tippen zum Speichern';
+    : countdown ? 'Speichert bei null · Tippen für früheren Stopp' : 'Tippen zum Speichern';
   const hasLoad = loadValues && !isWeightlessSet(loadValues);
 
   return createPortal(
@@ -246,6 +275,18 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
         <h2 id="stopwatch-title" className={`pt-2 text-sm font-bold ${countdown ? 'text-white' : 'text-muted'}`}>{exerciseName || 'Stoppuhr'}{target ? ` · Ziel ${target.toLocaleString('de-DE')} s` : ''}</h2>
         <button type="button" {...controlPressHandlers(onClose)} className="icon-button" aria-label={phase === 'saved' ? 'Stoppuhr schließen' : 'Stoppuhr abbrechen'}>×</button>
       </div>
+
+      {side && sidePlan && <div className="shrink-0 text-center">
+        <p className="text-xl font-bold">{side.label} · {side.finished ? 'Zusatzsatz' : 'Satz ' + side.round + '/' + sidePlan.total}</p>
+        {phase === 'ready' && <div role="group" aria-label="Seite wählen" className="mt-2 flex justify-center gap-2">
+          {sidePlan.sides.map(item => <button key={item.side} type="button"
+            {...controlPressHandlers(() => setSelectedSide(item.side))}
+            aria-pressed={side.side === item.side}
+            className={'min-h-11 rounded-sm border border-white px-5 text-sm font-bold ' + (side.side === item.side ? 'bg-white text-[#211915]' : 'text-white')}>
+            {item.label}
+          </button>)}
+        </div>}
+      </div>}
 
       {(phase === 'ready' || phase === 'saved') && hasLoad ? (
         <div className={`flex shrink-0 items-center justify-center gap-2 px-5 text-sm ${countdown ? 'text-white' : 'text-muted'}`}>
@@ -279,13 +320,15 @@ export default function StopwatchModal({ isOpen, exerciseName, loadValues, targe
         >
           <span>{wholeTime}</span><span className={countdown ? 'text-white' : 'text-amber'} style={{ fontSize: '0.48em' }}>,{tenths}</span>
         </span>
-        <span role="status" className={`text-sm ${phase === 'saved' ? 'font-semibold text-amber' : countdown ? 'text-white' : 'text-muted'}`}>{instruction}</span>
-        {error ? <span role="alert" className="max-w-sm text-center text-sm font-semibold text-ember">{error}</span> : null}
+        <span role="status" className={`px-3 text-center text-sm ${phase === 'saved' ? 'font-semibold text-amber-deep' : countdown ? 'text-white' : 'text-muted'}`}>{instruction}</span>
+        {error ? <span role="alert" className={`max-w-sm text-center text-sm font-semibold ${countdown ? 'text-white' : 'text-ember'}`}>{error}</span> : null}
       </button>
 
       {phase === 'saved' ? (
         <div className="flex shrink-0 justify-center gap-3 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          <button type="button" {...controlPressHandlers(handleTap)} className="action-button min-h-12 flex-1 max-w-60">Zurücksetzen</button>
+          <button type="button" {...controlPressHandlers(handleTap)} className="action-button min-h-12 flex-1 max-w-60">
+            {sidePlan && !sidePlan.next.finished ? 'Weiter · ' + sidePlan.next.label : 'Zurücksetzen'}
+          </button>
           <button type="button" {...controlPressHandlers(onClose)} className="secondary-button min-h-12 flex-1 max-w-60">Fertig</button>
         </div>
       ) : <div className="h-[max(1.25rem,env(safe-area-inset-bottom))] shrink-0" />}

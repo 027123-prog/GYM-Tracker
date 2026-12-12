@@ -123,6 +123,7 @@ function normalizeSets(sets) {
         ...(weightless ? { weightMode: 'none' } : {}),
         reps: duration ? 0 : Math.max(0, Math.round(safeNumber(item?.reps))),
         ...(duration ? { measurementType: 'duration', durationSeconds } : {}),
+        ...(duration && ['left', 'right'].includes(item?.side) ? { side: item.side } : {}),
         ...(!weightless && !paired && effectiveBodyweight === null && weightExpression?.weightInput && weightExpression.weight === weight
           ? { weightInput: weightExpression.weightInput } : {}),
         comment: safeString(item?.comment).trim(),

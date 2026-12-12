@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import ExerciseSettingsModal from './ExerciseSettingsModal';
 import WorkoutGoal from './WorkoutGoal';
-import { nextGoalQuantity, nextWarmup } from '../utils/workoutGoals';
+import { nextGoalQuantity, nextWarmup, timedSidePlan } from '../utils/workoutGoals';
 import SetEntryModal from './SetEntryModal';
 import ExerciseNotes from './ExerciseNotes';
 import StopwatchModal from './StopwatchModal';
@@ -399,7 +399,8 @@ export default function ExerciseEditorCard({
         onSave={saveModalValues}
       />
       <StopwatchModal
-        targetSeconds={nextGoalQuantity(exercise)}
+        targetSeconds={exercise.goal?.duration ? nextGoalQuantity(exercise) : null}
+        sidePlan={timedSidePlan(exercise)}
         isOpen={timerOpen}
         exerciseName={exercise.name}
         loadValues={timerLoad}

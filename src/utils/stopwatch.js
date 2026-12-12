@@ -7,6 +7,12 @@ export function getStopwatchElapsedSeconds(startedAt, now = Date.now()) {
   return Math.min(MAX_STOPWATCH_SECONDS, Math.max(0, Math.floor((now - startedAt) / 100) / 10));
 }
 
+// A delayed tick after screen lock and a tap at the deadline must agree.
+export function getStopwatchRunSeconds(startedAt, targetSeconds, now = Date.now()) {
+  const elapsed = getStopwatchElapsedSeconds(startedAt, now);
+  return validDurationSeconds(targetSeconds) ? Math.min(elapsed, targetSeconds) : elapsed;
+}
+
 export function formatStopwatchTime(seconds) {
   const tenths = Number.isFinite(seconds) ? Math.floor(Math.min(MAX_STOPWATCH_SECONDS, Math.max(0, seconds)) * 10) : 0;
   const whole = Math.floor(tenths / 10);

@@ -7,7 +7,7 @@ import ExerciseAutocomplete from '../components/ExerciseAutocomplete';
 import ExerciseEditorCard from '../components/ExerciseEditorCard';
 import MoveExerciseModal from '../components/MoveExerciseModal';
 import WorkoutExerciseTabLabel from '../components/WorkoutExerciseTabLabel';
-import { getExerciseTabPercent, guidedRepScheme } from '../utils/workoutGoals';
+import { getExerciseTabPercent, guidedTemplates } from '../utils/workoutGoals';
 import TemplatePicker from '../components/TemplatePicker';
 import WorkoutModeModal from '../components/WorkoutModeModal';
 import WorkoutSummaryModal from '../components/WorkoutSummaryModal';
@@ -185,13 +185,7 @@ export default function WorkoutBuilderPage({ mode }) {
   ), [previousWorkouts, workout?.exercises]);
 
   if (mode === 'template' && !workoutId) {
-    const templates = trainingMode === 'gefuehrt' ? state.templates.map(template => ({
-      ...template,
-      exerciseTemplates: template.exerciseTemplates.map(slot => ({
-        ...slot,
-        repScheme: guidedRepScheme(state.exercises.find(exercise => exercise.id === slot.exerciseId), slot.repScheme),
-      })),
-    })) : state.templates;
+    const templates = trainingMode === 'gefuehrt' ? guidedTemplates(state.templates, state.exercises) : state.templates;
     return (
       <section className="space-y-5">
         <div className="border-b border-line pb-5">

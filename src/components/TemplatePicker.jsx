@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import InterfaceIcon, { compactIconButtonClass } from './InterfaceIcon';
 import { splitExerciseName } from '../utils/workoutPresentation';
 
-export default function TemplatePicker({ templates, onSelect, onDelete, onDuplicate }) {
+export default function TemplatePicker({ templates, onSelect, onDelete, onDuplicate, showGuidedHint = false }) {
   const [expandedTemplateIds, setExpandedTemplateIds] = useState(() => new Set());
 
   function toggleTemplate(templateId) {
@@ -73,6 +73,7 @@ export default function TemplatePicker({ templates, onSelect, onDelete, onDuplic
             </div>
 
             <div id={detailsId} hidden={!isExpanded} className="mt-4 border-t border-line pt-4">
+              {showGuidedHint && template.exerciseTemplates.length > 0 && <p className="mb-2 text-xs font-semibold text-sage">Vorgaben im geführten Training</p>}
               {template.exerciseTemplates.length ? (
                 <ol className="grid gap-2 text-sm text-muted sm:grid-cols-2">
                   {template.exerciseTemplates.map((exercise, index) => (

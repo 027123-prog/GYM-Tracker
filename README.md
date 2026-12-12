@@ -43,6 +43,24 @@ SHA-256, App-ID, Versionscode und Signatur vor der Android-Installationsbestäti
 Der Schlüssel liegt unter `%LOCALAPPDATA%/HardGainWAF/signing`. Die dort
 gespeicherte Passwortdatei ist über Windows DPAPI an den Benutzer und Rechner gebunden.
 
+## Geführtes Training
+
+Bei Halteübungen speichert der Countdown die Zielzeit automatisch, sobald er null
+erreicht. Ein früherer Stopp speichert die kürzere Dauer. Ein Doppeltippen in der
+ersten Sekunde legt keinen Satz an. Die freie Stoppuhr läuft bis zum Tippen.
+Beim Side Plank zeigt der Timer Seite und Satznummer an. Du kannst vor dem
+Start die Seite wechseln oder sie nachträglich über **Ändern** korrigieren.
+
+Bei Übungen mit Gewicht und einer erforderlichen Bestätigung rechnet die App
+nach einer vollständig erreichten Vorgabe mit den tatsächlich geschafften
+Wiederholungen am Zielgewicht weiter. Jeder Satz zählt höchstens bis zur
+Obergrenze. Erreichen alle diese Grenze, folgt die nächste passende Gewichtsstufe.
+Bei Face Pulls übernimmt die App nur den ersten Aufwärmsatz aus dem Verlauf.
+Ausdrücklich hinterlegte Aufwärmpläne gehen weiterhin vor.
+
+Die Vorlagenübersicht zeigt die geführten Bereiche. Der Vorlageneditor
+kennzeichnet abweichende Vorgaben für das freie Training gesondert.
+
 ## Workouts bearbeiten
 
 **Korrigieren** öffnet ein abgeschlossenes Workout wieder als laufendes Training.

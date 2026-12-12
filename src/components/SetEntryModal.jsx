@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { calculateBodyweightLoad, parseLocalizedNumber } from '../utils/bodyweight';
 import { isDurationSet, parseWeightInput, prepareSetValues, validDurationSeconds } from '../utils/setMeasurements';
 import { getSetEntryLoadType, getSetEntryWeight, getSetEntryWeightSuggestions } from '../utils/setEntry';
+import { recordedSide } from '../utils/workoutGoals';
 import InterfaceIcon from './InterfaceIcon';
 import ModalShell from './ModalShell';
 import QuickEntryTile from './QuickEntryTile';
@@ -69,6 +70,7 @@ export default function SetEntryModal({
   const [weight, setWeight] = useState(getSetEntryWeight(initialSet, loadType, duration));
   const [reps, setReps] = useState((duration ? initialSet?.durationSeconds : initialSet?.reps) ?? '');
   const [comment, setComment] = useState(initialSet?.comment ?? '');
+  const [side, setSide] = useState('');
   const [warmup, setWarmup] = useState(false);
   const [bodyWeight, setBodyWeight] = useState(initialSet?.bodyWeight ?? '');
   const [addedWeight, setAddedWeight] = useState(initialSet?.addedWeightInput ?? initialSet?.addedWeight ?? 0);
@@ -97,6 +99,7 @@ export default function SetEntryModal({
     setWeight(initialSet ? getSetEntryWeight(initialSet, loadType, duration) : plannedWeight);
     setReps((duration ? initialSet?.durationSeconds : initialSet?.reps) ?? plannedWarmup?.reps ?? plannedQuantity ?? '');
     setComment(initialSet?.comment ?? '');
+    setSide(recordedSide(initialSet) ?? '');
     setWarmup(initialSet ? initialSet.setType === 'warmup' : Boolean(plannedWarmup));
     setBodyWeight(initialSet?.bodyWeight ?? readBodyWeight());
     setAddedWeight(initialSet?.addedWeightInput ?? initialSet?.addedWeight ?? (goal?.mode === 'bodyweight' ? goal.load : 0) ?? 0);
@@ -161,6 +164,7 @@ export default function SetEntryModal({
     onSave({
       id: initialSet?.id,
       ...result.values,
+      ...(goal?.perSide && duration && side ? { side } : {}),
       ...(goal || warmup || initialSet?.setType ? { setType: warmup ? 'warmup' : 'work' } : {}),
       comment,
     });
@@ -222,6 +226,12 @@ export default function SetEntryModal({
           {manualField === 'reps' ? <ManualEntry label={repsLabel} value={reps} onChange={setReps} inputMode={duration ? 'decimal' : 'numeric'} /> : null}
         </div> : null}
 
+        {!timerSetup && !noteOnly && duration && goal?.perSide && <div role="group" aria-label="Seite" className="flex gap-2">
+          {['left', 'right'].map(value => <button key={value} type="button" aria-pressed={side === value}
+            className={`flex-1 ${side === value ? 'action-button' : 'secondary-button'}`} onClick={() => setSide(value)}>
+            {value === 'left' ? 'Links' : 'Rechts'}
+          </button>)}
+        </div>}
         {!timerSetup && !noteOnly && (goal || initialSet?.setType) && <label className="flex items-center gap-2 text-sm text-muted">
           <input type="checkbox" checked={warmup} onChange={event => chooseWarmup(event.target.checked)} />
           Aufwärmsatz

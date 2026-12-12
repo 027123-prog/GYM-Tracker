@@ -4,6 +4,7 @@ import { useAppData } from '../components/AppProvider';
 import EmptyState from '../components/EmptyState';
 import InterfaceIcon, { compactIconButtonClass as iconButtonClass } from '../components/InterfaceIcon';
 import ModalShell from '../components/ModalShell';
+import { guidedRepScheme } from '../utils/workoutGoals';
 
 function MoveIcon({ down = false }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={`h-4 w-4 ${down ? 'rotate-180' : ''}`}><path d="M12 19V5m-6 6 6-6 6 6" /></svg>;
@@ -114,27 +115,35 @@ function TemplateEditor({ template }) {
       </label>
 
       <ol className="space-y-2" aria-label="Übungen der Vorlage">
-        {rows.map((row, index) => (
-          <li key={row.key} className="panel p-3" aria-label={`${index + 1}. ${row.entry.name}`}>
-            <div className="flex min-w-0 items-start gap-2">
-              <span className="pt-2.5 text-xs font-bold tabular-nums text-amber">{String(index + 1).padStart(2, '0')}</span>
-              <h2 className="min-w-0 flex-1 break-words pt-2 text-sm font-bold leading-5 text-ink">{row.entry.name}</h2>
-              <button type="button" className={`${iconButtonClass} hover:text-ember`} aria-label={`${row.entry.name} aus Vorlage entfernen`} title="Entfernen" onClick={() => { setRows(current => current.filter(item => item.key !== row.key)); setError(null); }}><InterfaceIcon name="trash" /></button>
-            </div>
-            <div className="mt-1 flex min-w-0 items-center gap-1">
-              <label className="min-w-0 flex-1">
-                <span className="sr-only">Vorgabe für {row.entry.name}</span>
-                <input className="field h-10 px-2 py-2 text-xs" value={row.entry.repScheme ?? ''} onChange={event => {
-                  const repScheme = event.target.value;
-                  setRows(current => current.map(item => item.key === row.key ? { ...item, entry: { ...item.entry, repScheme } } : item));
-                  setError(null);
-                }} placeholder="z. B. 2 × 8–12 · Pause 2 Min." />
-              </label>
-              <button type="button" className={`${iconButtonClass} disabled:opacity-30`} disabled={index === 0} aria-label={`${row.entry.name} nach oben`} title="Nach oben" onClick={() => moveRow(index, -1)}><MoveIcon /></button>
-              <button type="button" className={`${iconButtonClass} disabled:opacity-30`} disabled={index === rows.length - 1} aria-label={`${row.entry.name} nach unten`} title="Nach unten" onClick={() => moveRow(index, 1)}><MoveIcon down /></button>
-            </div>
-          </li>
-        ))}
+        {rows.map((row, index) => {
+          const guided = guidedRepScheme(state.exercises.find(item => item.id === row.entry.exerciseId), row.entry.repScheme);
+          const different = guided && guided !== row.entry.repScheme;
+          return (
+            <li key={row.key} className="panel p-3" aria-label={`${index + 1}. ${row.entry.name}`}>
+              <div className="flex min-w-0 items-start gap-2">
+                <span className="pt-2.5 text-xs font-bold tabular-nums text-amber">{String(index + 1).padStart(2, '0')}</span>
+                <h2 className="min-w-0 flex-1 break-words pt-2 text-sm font-bold leading-5 text-ink">{row.entry.name}</h2>
+                <button type="button" className={`${iconButtonClass} hover:text-ember`} aria-label={`${row.entry.name} aus Vorlage entfernen`} title="Entfernen" onClick={() => { setRows(current => current.filter(item => item.key !== row.key)); setError(null); }}><InterfaceIcon name="trash" /></button>
+              </div>
+              {different && <div className="mt-1 text-xs">
+                <p className="font-semibold text-sage">Geführt · {guided}</p>
+                <p className="mt-2 text-muted">Vorgabe für freies Training</p>
+              </div>}
+              <div className="mt-1 flex min-w-0 items-center gap-1">
+                <label className="min-w-0 flex-1">
+                  <span className="sr-only">Vorgabe für {row.entry.name}</span>
+                  <input className="field h-10 px-2 py-2 text-xs" value={row.entry.repScheme ?? ''} onChange={event => {
+                    const repScheme = event.target.value;
+                    setRows(current => current.map(item => item.key === row.key ? { ...item, entry: { ...item.entry, repScheme } } : item));
+                    setError(null);
+                  }} placeholder="z. B. 2 × 8–12 · Pause 2 Min." />
+                </label>
+                <button type="button" className={`${iconButtonClass} disabled:opacity-30`} disabled={index === 0} aria-label={`${row.entry.name} nach oben`} title="Nach oben" onClick={() => moveRow(index, -1)}><MoveIcon /></button>
+                <button type="button" className={`${iconButtonClass} disabled:opacity-30`} disabled={index === rows.length - 1} aria-label={`${row.entry.name} nach unten`} title="Nach unten" onClick={() => moveRow(index, 1)}><MoveIcon down /></button>
+              </div>
+            </li>
+          );
+        })}
       </ol>
 
       {!rows.length ? <EmptyState title="Keine Übungen" /> : null}

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorkoutGoal, formatNextGoalSet, formatWorkoutGoal, getExerciseTabPercent, getGoalProgress, guidedRepScheme, nextGoalQuantity, nextWarmup } from '../src/utils/workoutGoals.js';
+import { createWorkoutGoal, formatNextGoalSet, formatWorkoutGoal, getExerciseTabPercent, getGoalProgress, guidedRepScheme, guidedTemplates, nextGoalQuantity, nextWarmup, timedSidePlan } from '../src/utils/workoutGoals.js';
+import { formatSetSummary } from '../src/utils/setMeasurements.js';
 import { createBackupPayload, normalizeAppState, parseBackupPayload } from '../src/utils/storage.js';
 
 const exercise = { id: 'row', name: 'Rudern', settings: { loadType: 'normal' }, weightOptions: [40, 42, 50] };
@@ -10,7 +11,7 @@ const workout = (day, item) => ({ id: 'w' + day, date: day, completedAt: day, te
 const create = (history, ex = exercise, item = entry) =>
   createWorkoutGoal(ex, item, history, { date: '2026-09-30', templateId: 'A' });
 const starting = () => ({ ...create([]), amounts: [6, 6], load: 40 });
-const done = (day, overrides = {}) => workout(day, { ...entry, sets: [set(40, 12), set(40, 9)],
+const done = (day, overrides = {}) => workout(day, { ...entry, sets: (Array.isArray(overrides.amounts) ? overrides.amounts : [12, 9]).map(reps => set(40, reps)),
   goal: { ...starting(), confirmed: true, ...overrides } });
 
 test('guided bands are derived separately from template prescriptions and workout snapshots', () => {
@@ -182,7 +183,7 @@ test('the 5–7 range carries earned targets forward from saved 5–8 goals', ()
       ...lift, goal: { ...previous, amounts, confirmed }, sets: reps.map(count => set(weight, count)),
     });
     const next = (history, exercise = ex) => create(history, exercise, lift);
-    assert.deepEqual(next([logged([6, 5], [6, 6], true)]).amounts, [6, 6]);
+    assert.deepEqual(next([logged([6, 5], [6, 6], true)]).amounts, [7, 6]);
     assert.deepEqual(next([logged([7, 6], [7, 6], true)]).amounts, [7, 7]);
     assert.deepEqual(next([logged([8, 8], [8, 8], false)]).amounts, [7, 7]);
     const heavier = next([logged([8, 8], [8, 8], true)]);
@@ -248,7 +249,7 @@ test('custom progression supports a half-second increment and round-trips the ti
   }));
   const progressed = create(history, side, sideEntry);
   assert.deepEqual(progressed.amounts, [42.5, 40]);
-  assert.equal(formatNextGoalSet({ ...sideEntry, goal: progressed }), '42,5 s je Seite');
+  assert.equal(formatNextGoalSet({ ...sideEntry, goal: progressed }), '42,5 s · Links · Satz 1/2');
   const saved = parseBackupPayload(JSON.stringify(createBackupPayload({
     exercises: [side], workouts: [workout('2026-09-22', { ...sideEntry, goal: progressed,
       sets: [{ ...sets[0], durationSeconds: 42.5 }] })],
@@ -386,7 +387,7 @@ test('side plank progresses beyond the old guided range, checking both sides in 
   assert.deepEqual(next.amounts, [42,40]);
   assert.equal(nextGoalQuantity({ ...en, goal:next, sets: [timed(40,'L'),timed(40,'R')] }), 42);
   assert.equal(nextGoalQuantity({ ...en, goal:next, sets: [timed(42,'L'),timed(40,'R')] }), 40);
-  assert.equal(formatNextGoalSet({ ...en, goal: next, sets: [timed(42,'L'),timed(40,'L'),timed(42,'R')] }), '40 s rechts');
+  assert.equal(formatNextGoalSet({ ...en, goal: next, sets: [timed(42,'L'),timed(40,'L'),timed(42,'R')] }), '40 s · Rechts · Satz 2/2');
   assert.equal(getGoalProgress({ ...en, goal:first, sets:full.map(s => ({...s, comment:'L'})) }).complete, false);
   assert.deepEqual(old.amounts,[30,30]);
 });
@@ -440,4 +441,84 @@ test('export roundtrip retains frozen goals and discards a malformed goal indepe
   assert.deepEqual(loaded.workouts[0].exercises[0].goal, frozen.exercises[0].goal);
   assert.equal(loaded.workouts[1].exercises[0].goal, undefined);
   assert.equal(loaded.workouts[1].exercises[0].sets.length, 2);
+});
+
+test('earned reps advance from actual comparable sets, including reversed order and capped excess', () => {
+  const next = (reps, amounts, ex = exercise, extra = [], confirmed = true) => {
+    const goal = { ...create([], ex), load: 40, amounts, confirmed };
+    const sets = [...extra, ...reps.map(r => set(40, r, goal.mode === 'paired' ? { weightMode: 'paired' } : {}))];
+    const w = workout('2026-09-10', { ...entry, sets, goal });
+    const original = structuredClone(w);
+    const result = create([w], ex);
+    assert.deepEqual(w, original);
+    return [result.load, result.amounts];
+  };
+  assert.deepEqual(next([8, 7], [7, 7]), [40, [8, 8]]);
+  assert.deepEqual(next([7, 8], [7, 7]), [40, [8, 8]]);
+  assert.deepEqual(next([12, 7], [7, 7]), [40, [9, 8]]);
+  assert.deepEqual(next([9, 9], [9, 8]), [42, [7, 7]]);
+  assert.deepEqual(next([9, 10], [9, 8], { ...exercise, settings: { loadType: 'paired' },
+    guidedProgression: { weightStep: 4 } }), [44, [7, 7]]);
+  assert.deepEqual(next([9, 10], [9, 8], exercise, [], false), [40, [9, 8]]);
+  assert.deepEqual(next([9, 6], [8, 7]), [40, [8, 7]]);
+  assert.deepEqual(next([7, 7], [7, 7], exercise, [
+    set(40, 10, { setType: 'warmup' }), set(42, 12), set(40, 15, { invalid: true }),
+    set(40, 9, { comparisonUncertain: true }), set(40, 9, { variantKey: 'other' }),
+  ]), [40, [8, 7]]);
+  assert.deepEqual(next([9, 9], [7, 7], { ...exercise, guidedProgression: { confirmations: 2 } }), [40, [7, 7]]);
+  assert.deepEqual(next([9, 9], [7, 7], { ...exercise, guidedProgression: { progressAllSets: true } }), [40, [8, 8]]);
+});
+
+test('only the first Face Pull warmup is inferred, preserving explicit plans and unrelated exercises', () => {
+  const face = { ...exercise, name: 'Face Pull - Außenrotation' };
+  const warmup = (w) => set(w, 6, { setType: 'warmup' });
+  const history = [workout('2026-09-12', { ...entry, sets: [warmup(10), warmup(15), set(20, 10), set(20, 9)] })];
+  const inferred = create(history, face);
+  assert.deepEqual(inferred.warmups, [{ load: 10, reps: 6 }]);
+  assert.equal(nextWarmup({ goal: inferred, sets: [warmup(10)] }), null);
+  assert.equal(create(history).warmups.length, 2);
+  const warmupPlan = { mode: 'normal', variantKey: '', sets: [{ load: 5, reps: 8 }, { load: 12, reps: 4 }] };
+  assert.deepEqual(create(history, { ...face, warmupPlan }).warmups, warmupPlan.sets);
+});
+
+test('guided previews use the same schemes as newly created goals without overwriting free templates', () => {
+  const side = { id: 'side', name: 'Side Plank', settings: { loadType: 'none', measurementType: 'duration' } };
+  const list = [exercise, side];
+  const templates = [{ exerciseTemplates: [
+    { exerciseId: 'row', repScheme: '2 × 8–12 · Pause 2 Min.' },
+    { exerciseId: 'side', repScheme: '2 × 20–30 Sek. je Seite · mit Reserve' },
+  ] }];
+  const before = structuredClone(templates);
+  const preview = guidedTemplates(templates, list)[0].exerciseTemplates;
+  assert.equal(preview[0].repScheme, '2 × 7–9 · Pause 2 Min.');
+  assert.equal(preview[1].repScheme, '2 Haltesätze je Seite · mit Reserve');
+  for (const [i, slot] of templates[0].exerciseTemplates.entries()) {
+    assert.equal(preview[i].repScheme, create([], list[i], { ...slot, targetRepScheme: slot.repScheme }).scheme);
+  }
+  assert.deepEqual(templates, before);
+});
+
+test('each timed side has a stable label and its own round after restart, deletion or a short hold', () => {
+  const goal = { ...starting(), duration: true, mode: 'none', load: 0, perSide: true, min: 1, max: 60, amounts: [32.5, 30] };
+  const current = { ...entry, goal, sets: [] };
+  const hold = (side, durationSeconds, comment = '') => ({ measurementType: 'duration', weightMode: 'none', weight: 0,
+    reps: 0, side, durationSeconds, comment });
+  for (const [side, round, seconds] of [['right', 1, 32.5], ['left', 1, 32.5], ['right', 2, 30], ['left', 2, 30]]) {
+    const plan = timedSidePlan(current);
+    const choice = !current.sets.length ? plan.sides[1] : plan.next;
+    assert.deepEqual([choice.side, choice.round, choice.seconds], [side, round, seconds]);
+    current.sets.push(hold(side, seconds));
+  }
+  const result = parseBackupPayload(JSON.stringify(createBackupPayload({ exercises: [exercise], workouts: [workout('2026-09-20', current)] })));
+  const restored = result.workouts[0].exercises[0];
+  assert.deepEqual(restored.sets.map(s => s.side), ['right', 'left', 'right', 'left']);
+  assert.equal(formatSetSummary(restored.sets[0]), '32,5 s · Rechts');
+  assert.equal(getGoalProgress(restored).complete, true);
+  assert.equal(timedSidePlan(restored).next.finished, true);
+  restored.sets.pop();
+  assert.equal(timedSidePlan(restored).next.side, 'left');
+  const short = { ...current, sets: [hold('left', 10, 'Rechts war leichter'), hold('right', 32.5)] };
+  assert.equal(timedSidePlan(short).next.seconds, 30);
+  assert.equal(getGoalProgress({ ...short, sets: [...short.sets, hold('left', 30), hold('right', 30)] }).complete, false);
+  assert.equal(timedSidePlan({ ...current, sets: [hold(undefined, 32.5, 'R')] }).next.side, 'left');
 });

@@ -4,6 +4,7 @@ import WorkoutModeModal from '../components/WorkoutModeModal';
 import { useAppData } from '../components/AppProvider';
 import EmptyState from '../components/EmptyState';
 import TemplatePicker from '../components/TemplatePicker';
+import { guidedTemplates } from '../utils/workoutGoals';
 
 export default function TemplatesPage() {
   const navigate = useNavigate();
@@ -32,7 +33,8 @@ export default function TemplatesPage() {
 
       {state.templates.length ? (
         <TemplatePicker
-          templates={state.templates}
+          templates={guidedTemplates(state.templates, state.exercises)}
+          showGuidedHint
           onSelect={setPendingTemplate}
           onDelete={deleteTemplate}
           onDuplicate={duplicateTemplate}
