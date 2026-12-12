@@ -313,6 +313,46 @@ test('a recorded floor deadlift contributes upper trapezius load with weaker col
   assert.equal(calculateMuscleLoad({ exercises, workouts: [unresolved], mapping: createAppMuscleMapping(exercises), now: NOW }).muscles.upper_traps.rawLoad, 0);
 });
 
+test('floor pulls keep both thighs visible the next morning, below direct work and above light assistance', () => {
+  const exercises = [{ id: 'press', name: 'Kreuzheben' }];
+  const mapping = createAppMuscleMapping(exercises);
+  const entry = { variantKey: 'floor_reset' };
+  const prior = workout('prior', '2026-11-02T18:00:00Z', [set(80, 6), set(80, 6)], entry);
+  const today = workout('today', '2026-11-14T18:00:00Z', [
+    set(40, 8, { setType: 'warmup' }), set(80, 7), set(80, 6),
+  ], entry);
+  const { muscles, sessions } = run([prior, today], { exercises, mapping });
+  assert.equal(sessions.at(-1).sets.length, 2);
+  for (const id of ['hamstrings', 'quads']) {
+    assert.ok(muscles[id].displayIntensity > 0.12, id);
+    assert.ok(muscles[id].displayIntensity < muscles.glutes.displayIntensity);
+    assert.ok(muscles[id].displayIntensity > muscles.adductors.displayIntensity);
+  }
+  assert.equal(muscles.calves.color, muscleLoadColor(0));
+  const old = run([prior, today], { exercises, mapping, now: '2026-11-19T20:00:00Z' });
+  assert.equal(old.muscles.hamstrings.color, muscleLoadColor(0));
+});
+
+test('the symmetric map averages separately timed sides without altering the logged durations or repetition sets', () => {
+  const seconds = (durationSeconds, side) => set(0, 0, { weightMode: 'none', measurementType: 'duration', durationSeconds, side });
+  const holds = [seconds(35, 'left'), seconds(35, 'right'), seconds(30), seconds(30)];
+  const exercises = [{ id: 'press', name: 'Side Plank' }];
+  const calculate = (sets, goal) => run([workout('today', NOW, sets, { goal })],
+    { exercises, mapping: createAppMuscleMapping(exercises) });
+  const together = calculate([seconds(35), seconds(30)], { duration: true, perSide: false });
+  for (const goal of [{ duration: true, perSide: true }, undefined]) {
+    const separate = calculate(holds, goal);
+    assert.deepEqual(separate.sessions[0].sets.map(s => s.quantity), [35, 35, 30, 30]);
+    assert.equal(separate.muscles.obliques.rawLoad, together.muscles.obliques.rawLoad);
+    assert.equal(separate.muscles.hip_abductors.rawLoad, together.muscles.hip_abductors.rawLoad);
+    assert.equal(calculate([seconds(35)], goal).muscles.obliques.rawLoad, together.sessions[0].sets[0].contribution / 2);
+  }
+  for (const perSide of [true, false]) {
+    const result = run([workout('today', NOW, [set()], { goal: { duration: false, perSide } })]);
+    assert.equal(result.muscles.chest.rawLoad, run([workout('today', NOW)]).muscles.chest.rawLoad);
+  }
+});
+
 test('the final steps into full red are softer on the shared dashboard palette while neutral residuals stay quiet', () => {
   const old = value => Math.max(0, (value - 0.08) / 0.92) ** 1.25;
   const newGap = muscleColorStrength(1) - muscleColorStrength(0.9);

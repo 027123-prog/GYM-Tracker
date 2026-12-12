@@ -1,6 +1,5 @@
-import { getExerciseMuscleAssignment } from './muscleAssignments';
+import { getExerciseMuscleAssignment, muscleInvolvement } from './muscleAssignments';
 import { MUSCLE_GROUPS } from '../data/exerciseMuscles';
-import { CHEST_LOAD_PROFILES, resolveChestProfile } from '../data/chestRegions';
 import { MUSCLE_LOAD_DEFAULTS } from './muscleLoad';
 import { muscleLoadColor } from './muscleLoadColor';
 import { MUSCLE_VIEW_VISIBILITY } from '../data/muscleViewVisibility';
@@ -40,21 +39,8 @@ export function buildExerciseMuscleProfile(exercise) {
   if (!assignment || !['draft_assigned', 'confirmed'].includes(assignment.status)) {
     return { status: assignment?.status === 'tentative_variant' ? 'tentative' : 'unassigned', rows: [], muscles: {}, defaultView: 'front' };
   }
-  const contributions = new Map();
-  const add = (id, weight, role) => {
-    if (!Object.hasOwn(MUSCLE_GROUPS, id) || !(weight > 0)) return;
-    if (weight > (contributions.get(id)?.weight ?? 0)) contributions.set(id, { id, weight, role });
-  };
-  for (const [role, roleWeight] of Object.entries(MUSCLE_LOAD_DEFAULTS.roleWeights)) {
-    for (const id of assignment[role] ?? []) {
-      if (id === 'chest') {
-        for (const [region, emphasis] of Object.entries(CHEST_LOAD_PROFILES[resolveChestProfile(assignment, exercise.name)])) {
-          add(region, roleWeight * emphasis, role);
-        }
-      } else add(id, roleWeight, role);
-    }
-  }
-  const rows = [...contributions.values()].map(item => {
+  const contributions = muscleInvolvement(assignment, exercise.name, MUSCLE_LOAD_DEFAULTS.roleWeights);
+  const rows = contributions.filter(item => item.id !== 'chest' && item.weight > 0).map(item => {
     // Keep even light stabilization visible in this categorical exercise view.
     // The dashboard's time-decayed load colors are deliberately not modified.
     const intensity = 0.18 + 0.82 * Math.sqrt(item.weight);

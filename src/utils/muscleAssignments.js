@@ -1,5 +1,5 @@
 import { EXERCISE_MUSCLE_RULES, MUSCLE_GROUPS } from '../data/exerciseMuscles.js';
-import { CHEST_REGION_LABELS, resolveChestProfile } from '../data/chestRegions.js';
+import { CHEST_LOAD_PROFILES, CHEST_REGION_LABELS, resolveChestProfile } from '../data/chestRegions.js';
 
 const nameKey = (name = '') => name.normalize('NFKC').toLocaleLowerCase('de-DE').replace(/[–—-]/g, ' ').replace(/\s+/g, ' ').trim();
 const rules = new Map(EXERCISE_MUSCLE_RULES.flatMap(rule => rule.names.map(name => [nameKey(name), rule])));
@@ -24,7 +24,7 @@ export function getExerciseMuscleAssignment(exercise) {
   } : stored;
   if (!rule) return null;
   const result = { version: 1, status: statuses.includes(rule.status) ? rule.status : 'unassigned' };
-  if (catalogueRule) Object.assign(result, { ruleSource: 'catalogue', ruleKey: candidate.names[0], ruleRevision: 4 });
+  if (catalogueRule) Object.assign(result, { ruleSource: 'catalogue', ruleKey: candidate.names[0], ruleRevision: 5 });
   else if (stored?.ruleSource) {
     result.ruleSource = stored.ruleSource;
     if (stored.ruleKey) result.ruleKey = stored.ruleKey;
@@ -44,6 +44,28 @@ export function getExerciseMuscleAssignment(exercise) {
     result.chestProfile = resolveChestProfile(rule, exercise.name);
   }
   return result;
+}
+
+// Both the exercise preview and the dashboard use the same relative emphasis.
+// Only automatic catalogue assignments qualify for the extra assistance tier.
+export function muscleInvolvement(assignment, exerciseName, roleWeights) {
+  const strong = assignment.ruleSource === 'catalogue' && assignment.status === 'draft_assigned'
+    ? canonicalRules.get(assignment.ruleKey)?.strongSecondary : null;
+  const muscles = new Map();
+  const add = (id, weight, role) => {
+    if (!muscles.has(id) || weight > muscles.get(id).weight) muscles.set(id, { id, weight, role });
+  };
+  for (const role of ['primary', 'secondary', 'stabilizers']) {
+    for (const id of assignment[role] ?? []) {
+      const weight = role === 'secondary' && strong?.includes(id) ? roleWeights.strongSecondary : roleWeights[role];
+      add(id, weight, role);
+      if (id === 'chest') {
+        const profile = CHEST_LOAD_PROFILES[resolveChestProfile(assignment, exerciseName)];
+        for (const [region, emphasis] of Object.entries(profile)) add(region, weight * emphasis, role);
+      }
+    }
+  }
+  return [...muscles.values()];
 }
 
 export function createAppMuscleMapping(exercises = [], workouts = []) {

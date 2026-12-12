@@ -76,9 +76,27 @@ export const EXERCISE_MUSCLE_RULES = [
     "stabilizers": [
       "spinal_erectors",
       "abs",
-      "obliques"
+      "obliques",
+      "hamstrings",
+      "hip_abductors"
     ],
-    "status": "draft_assigned"
+    "status": "draft_assigned",
+    "previousAssignments": [
+      {
+        "primary": [
+          "quads",
+          "glutes"
+        ],
+        "secondary": [
+          "adductors"
+        ],
+        "stabilizers": [
+          "spinal_erectors",
+          "abs",
+          "obliques"
+        ]
+      }
+    ]
   },
   {
     "names": [
@@ -119,7 +137,8 @@ export const EXERCISE_MUSCLE_RULES = [
       "lats",
       "abs",
       "obliques",
-      "forearm_flexors"
+      "forearm_flexors",
+      "calves"
     ],
     "status": "draft_assigned",
     "variantDetails": {
@@ -161,7 +180,30 @@ export const EXERCISE_MUSCLE_RULES = [
           "obliques",
           "forearm_flexors"
         ]
+      },
+      {
+        "primary": [
+          "glutes",
+          "spinal_erectors"
+        ],
+        "secondary": [
+          "quads",
+          "hamstrings",
+          "adductors",
+          "upper_traps"
+        ],
+        "stabilizers": [
+          "upper_back",
+          "lats",
+          "abs",
+          "obliques",
+          "forearm_flexors"
+        ]
       }
+    ],
+    "strongSecondary": [
+      "quads",
+      "hamstrings"
     ]
   },
   {
@@ -199,12 +241,28 @@ export const EXERCISE_MUSCLE_RULES = [
     ],
     "secondary": [
       "elbow_flexors",
-      "upper_back"
+      "upper_back",
+      "brachioradialis"
     ],
     "stabilizers": [
-      "forearm_flexors"
+      "forearm_flexors",
+      "rear_delts"
     ],
-    "status": "draft_assigned"
+    "status": "draft_assigned",
+    "previousAssignments": [
+      {
+        "primary": [
+          "lats"
+        ],
+        "secondary": [
+          "elbow_flexors",
+          "upper_back"
+        ],
+        "stabilizers": [
+          "forearm_flexors"
+        ]
+      }
+    ]
   },
   {
     "names": [
@@ -292,7 +350,9 @@ export const EXERCISE_MUSCLE_RULES = [
     ],
     "stabilizers": [
       "abs",
-      "obliques"
+      "obliques",
+      "external_rotators",
+      "spinal_erectors"
     ],
     "status": "draft_assigned",
     "previousAssignments": [
@@ -304,6 +364,21 @@ export const EXERCISE_MUSCLE_RULES = [
         "secondary": [
           "triceps",
           "upper_traps"
+        ],
+        "stabilizers": [
+          "abs",
+          "obliques"
+        ]
+      },
+      {
+        "primary": [
+          "front_delts",
+          "lateral_delts"
+        ],
+        "secondary": [
+          "triceps",
+          "upper_traps",
+          "serratus"
         ],
         "stabilizers": [
           "abs",
@@ -336,7 +411,8 @@ export const EXERCISE_MUSCLE_RULES = [
       "triceps"
     ],
     "stabilizers": [
-      "serratus"
+      "serratus",
+      "external_rotators"
     ],
     "status": "draft_assigned",
     "previousAssignments": [
@@ -349,6 +425,18 @@ export const EXERCISE_MUSCLE_RULES = [
           "triceps"
         ],
         "stabilizers": []
+      },
+      {
+        "primary": [
+          "chest"
+        ],
+        "secondary": [
+          "front_delts",
+          "triceps"
+        ],
+        "stabilizers": [
+          "serratus"
+        ]
       }
     ]
   },
@@ -423,7 +511,8 @@ export const EXERCISE_MUSCLE_RULES = [
     "secondary": [
       "upper_back",
       "elbow_flexors",
-      "rear_delts"
+      "rear_delts",
+      "brachioradialis"
     ],
     "stabilizers": [
       "forearm_flexors",
@@ -442,6 +531,20 @@ export const EXERCISE_MUSCLE_RULES = [
         ],
         "stabilizers": [
           "forearm_flexors"
+        ]
+      },
+      {
+        "primary": [
+          "lats"
+        ],
+        "secondary": [
+          "upper_back",
+          "elbow_flexors",
+          "rear_delts"
+        ],
+        "stabilizers": [
+          "forearm_flexors",
+          "upper_traps"
         ]
       }
     ]
@@ -552,16 +655,20 @@ export const EXERCISE_MUSCLE_RULES = [
   },
   {
     "names": [
-      "Face Pull"
+      "Face Pull",
+      "Face Pull - Außenrotation"
     ],
     "primary": [
       "rear_delts",
       "upper_back",
       "external_rotators"
     ],
-    "secondary": [],
+    "secondary": [
+      "elbow_flexors"
+    ],
     "stabilizers": [
-      "upper_traps"
+      "upper_traps",
+      "forearm_flexors"
     ],
     "status": "draft_assigned",
     "previousAssignments": [
@@ -573,6 +680,17 @@ export const EXERCISE_MUSCLE_RULES = [
         ],
         "secondary": [],
         "stabilizers": []
+      },
+      {
+        "primary": [
+          "rear_delts",
+          "upper_back",
+          "external_rotators"
+        ],
+        "secondary": [],
+        "stabilizers": [
+          "upper_traps"
+        ]
       }
     ]
   },
@@ -666,9 +784,26 @@ export const EXERCISE_MUSCLE_RULES = [
     ],
     "stabilizers": [
       "abs",
-      "obliques"
+      "obliques",
+      "quads",
+      "spinal_erectors"
     ],
-    "status": "draft_assigned"
+    "status": "draft_assigned",
+    "previousAssignments": [
+      {
+        "primary": [
+          "glutes"
+        ],
+        "secondary": [
+          "hamstrings",
+          "adductors"
+        ],
+        "stabilizers": [
+          "abs",
+          "obliques"
+        ]
+      }
+    ]
   },
   {
     "names": [
@@ -741,10 +876,12 @@ export const EXERCISE_MUSCLE_RULES = [
       "lats",
       "rear_delts",
       "elbow_flexors",
-      "upper_traps"
+      "upper_traps",
+      "brachioradialis"
     ],
     "stabilizers": [
-      "forearm_flexors"
+      "forearm_flexors",
+      "lateral_delts"
     ],
     "status": "draft_assigned",
     "analysis": {
@@ -763,7 +900,24 @@ export const EXERCISE_MUSCLE_RULES = [
         "stabilizers": [
           "forearm_flexors"
         ]
+      },
+      {
+        "primary": [
+          "upper_back"
+        ],
+        "secondary": [
+          "lats",
+          "rear_delts",
+          "elbow_flexors",
+          "upper_traps"
+        ],
+        "stabilizers": [
+          "forearm_flexors"
+        ]
       }
+    ],
+    "strongSecondary": [
+      "rear_delts"
     ]
   },
   {
@@ -784,7 +938,9 @@ export const EXERCISE_MUSCLE_RULES = [
   },
   {
     "names": [
-      "Plank weit"
+      "Plank weit",
+      "Plank weit - glatt",
+      "Plank weit - rutschfest"
     ],
     "primary": [
       "abs"
@@ -811,6 +967,9 @@ export const EXERCISE_MUSCLE_RULES = [
           "front_delts"
         ]
       }
+    ],
+    "strongSecondary": [
+      "obliques"
     ]
   },
   {
@@ -874,9 +1033,27 @@ export const EXERCISE_MUSCLE_RULES = [
       "hip_abductors",
       "abs",
       "obliques",
-      "forearm_flexors"
+      "forearm_flexors",
+      "hamstrings"
     ],
-    "status": "draft_assigned"
+    "status": "draft_assigned",
+    "previousAssignments": [
+      {
+        "primary": [
+          "quads"
+        ],
+        "secondary": [
+          "glutes",
+          "adductors"
+        ],
+        "stabilizers": [
+          "hip_abductors",
+          "abs",
+          "obliques",
+          "forearm_flexors"
+        ]
+      }
+    ]
   },
   {
     "names": [
@@ -909,9 +1086,29 @@ export const EXERCISE_MUSCLE_RULES = [
     "stabilizers": [
       "front_delts",
       "lateral_delts",
-      "abs"
+      "abs",
+      "serratus",
+      "spinal_erectors"
     ],
-    "status": "draft_assigned"
+    "status": "draft_assigned",
+    "strongSecondary": [
+      "hip_abductors"
+    ],
+    "previousAssignments": [
+      {
+        "primary": [
+          "obliques"
+        ],
+        "secondary": [
+          "hip_abductors"
+        ],
+        "stabilizers": [
+          "front_delts",
+          "lateral_delts",
+          "abs"
+        ]
+      }
+    ]
   },
   {
     "names": [
@@ -926,7 +1123,8 @@ export const EXERCISE_MUSCLE_RULES = [
       "triceps"
     ],
     "stabilizers": [
-      "serratus"
+      "serratus",
+      "external_rotators"
     ],
     "status": "draft_assigned",
     "previousAssignments": [
@@ -939,7 +1137,22 @@ export const EXERCISE_MUSCLE_RULES = [
           "triceps"
         ],
         "stabilizers": []
+      },
+      {
+        "primary": [
+          "chest"
+        ],
+        "secondary": [
+          "front_delts",
+          "triceps"
+        ],
+        "stabilizers": [
+          "serratus"
+        ]
       }
+    ],
+    "strongSecondary": [
+      "front_delts"
     ]
   },
   {
@@ -1005,10 +1218,11 @@ export const EXERCISE_MUSCLE_RULES = [
       "Reverse fly - machine"
     ],
     "primary": [
-      "rear_delts",
+      "rear_delts"
+    ],
+    "secondary": [
       "upper_back"
     ],
-    "secondary": [],
     "stabilizers": [
       "external_rotators"
     ],
@@ -1023,7 +1237,20 @@ export const EXERCISE_MUSCLE_RULES = [
           "external_rotators"
         ],
         "stabilizers": []
+      },
+      {
+        "primary": [
+          "rear_delts",
+          "upper_back"
+        ],
+        "secondary": [],
+        "stabilizers": [
+          "external_rotators"
+        ]
       }
+    ],
+    "strongSecondary": [
+      "upper_back"
     ]
   },
   {

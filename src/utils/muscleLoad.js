@@ -1,10 +1,11 @@
 // Display heuristics, not measured fatigue or recovery. No state/storage writes.
-import { CHEST_LOAD_PROFILES, CHEST_REGION_LABELS, resolveChestProfile } from '../data/chestRegions';
+import { CHEST_REGION_LABELS } from '../data/chestRegions';
+import { muscleInvolvement } from './muscleAssignments';
 import { muscleColorStrength, muscleLoadColor } from './muscleLoadColor';
 import { validDurationSeconds } from './setMeasurements';
 export { muscleLoadColor } from './muscleLoadColor';
 
-export const MUSCLE_LOAD_VERSION = 'activity-5';
+export const MUSCLE_LOAD_VERSION = 'activity-6';
 export const MUSCLE_LOAD_DEFAULTS = Object.freeze({
   referenceDays: 90,
   referenceWorkouts: 5,
@@ -12,7 +13,7 @@ export const MUSCLE_LOAD_DEFAULTS = Object.freeze({
   halfLifeHours: 24,
   maxAgeDays: 5,
   colorScale: 2,
-  roleWeights: Object.freeze({ primary: 1, secondary: 0.35, stabilizers: 0.08 }),
+  roleWeights: Object.freeze({ primary: 1, strongSecondary: 0.75, secondary: 0.35, stabilizers: 0.08 }),
 });
 
 const DAY = 86400000;
@@ -64,22 +65,13 @@ function dateReader(timeZone, now) {
   } };
 }
 
-function muscleWeights(mapping, settings, exerciseName) {
-  const weights = new Map();
-  for (const [role, weight] of Object.entries(settings.roleWeights)) {
-    for (const muscle of mapping[role] || []) {
-      // A duplicated muscle gets its strongest role once, not several contributions.
-      weights.set(muscle, Math.max(weights.get(muscle) || 0, weight));
-    }
-  }
-  const chestWeight = weights.get('chest');
-  if (chestWeight) {
-    const profile = CHEST_LOAD_PROFILES[resolveChestProfile(mapping, exerciseName)];
-    for (const [id, emphasis] of Object.entries(profile)) {
-      weights.set(id, Math.max(weights.get(id) || 0, chestWeight * emphasis));
-    }
-  }
-  return Object.fromEntries(weights);
+// The figure shows both sides with one color. Average separately timed
+// holds across sides, including a partial round. Rep sets already log both.
+function timedSideFactor(set, entry, assignment) {
+  if (set.measurementType !== 'duration') return 1;
+  const separateSides = entry.goal?.perSide ?? (assignment.ruleKey === 'Side Plank'
+    || set.side === 'left' || set.side === 'right');
+  return separateSides ? 0.5 : 1;
 }
 
 function describeSet(set, entry, mapping, exercise) {
@@ -254,9 +246,9 @@ export function calculateMuscleLoad({ workouts = [], exercises = [], mapping, no
       const diagnostic = (reason, setId) => diagnostics.push({ workoutId: workout.id, exerciseId: entry.exerciseId, ...(setId ? { setId } : {}), reason });
       if (!assignment) { diagnostic('missing_mapping'); continue; }
       if (!['draft_assigned', 'confirmed'].includes(assignment.status)) { diagnostic('unresolved_mapping'); continue; }
-      const weights = muscleWeights(assignment, settings, catalogue.get(entry.exerciseId)?.name || entry.name);
-      if (!Object.keys(weights).length) { diagnostic('empty_mapping'); continue; }
-      if (Object.keys(weights).some(id => !muscles[id])) throw new Error(`Unknown muscle in mapping: ${entry.exerciseId}`);
+      const weights = muscleInvolvement(assignment, catalogue.get(entry.exerciseId)?.name || entry.name, settings.roleWeights);
+      if (!weights.length) { diagnostic('empty_mapping'); continue; }
+      if (weights.some(({ id }) => !muscles[id])) throw new Error(`Unknown muscle in mapping: ${entry.exerciseId}`);
       for (const set of entry.sets) {
         if (set.id && seenSets.has(set.id)) { diagnostic('duplicate_set', set.id); continue; }
         if (set.id) seenSets.add(set.id);
@@ -264,11 +256,12 @@ export function calculateMuscleLoad({ workouts = [], exercises = [], mapping, no
         if (descriptor.excluded) { diagnostic(descriptor.excluded, set.id); continue; }
         const reference = referenceFor(descriptor, history, date, settings);
         const score = scoreSet(descriptor, reference);
+        score.contribution *= timedSideFactor(set, entry, assignment);
         const warnings = [...descriptor.warnings, ...(!reference ? ['no_comparable_reference'] : []), ...(descriptor.rir === null ? ['effort_not_recorded'] : [])];
         session.sets.push({ setId: set.id, exerciseId: entry.exerciseId, measurement: descriptor.duration ? 'duration' : 'reps',
           quantity: descriptor.quantity, weight: descriptor.weight, mode: descriptor.mode, variantKey: descriptor.variantKey,
           ...score, reference, warnings });
-        for (const [muscle, weight] of Object.entries(weights)) {
+        for (const { id: muscle, weight } of weights) {
           if (!weight) continue;
           const contribution = score.contribution * weight;
           session.muscleContributions[muscle] = (session.muscleContributions[muscle] || 0) + contribution;

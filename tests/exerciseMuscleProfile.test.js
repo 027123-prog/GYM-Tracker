@@ -4,6 +4,48 @@ import { buildExerciseMuscleProfile, chooseExerciseMuscleView, muscleFocusView, 
 import { MUSCLE_VIEW_ASSET_REVISION, MUSCLE_VIEW_VISIBILITY } from '../src/data/muscleViewVisibility.js';
 import { DIEGO_ASSET_REVISION } from '../src/data/diegoAnatomy.js';
 import { muscleLoadColor } from '../src/utils/muscleLoadColor.js';
+import { createAppMuscleMapping } from '../src/utils/muscleAssignments.js';
+import { calculateMuscleLoad, MUSCLE_LOAD_DEFAULTS } from '../src/utils/muscleLoad.js';
+import { EXERCISE_MUSCLE_RULES } from '../src/data/exerciseMuscles.js';
+
+test('all catalogue aliases use the same muscle weights on the figure and the exercise page', () => {
+  const date = '2026-10-10';
+  for (const rule of EXERCISE_MUSCLE_RULES) {
+    if (rule.status !== 'draft_assigned') continue;
+    for (const id of rule.strongSecondary ?? []) assert.ok(rule.secondary.includes(id), rule.names[0]);
+    for (const name of rule.names) {
+      const exercise = { id: 'e', name };
+      const mapping = createAppMuscleMapping([exercise]);
+      assert.equal(mapping.entries[0].ruleKey, rule.names[0]);
+      const { rows } = buildExerciseMuscleProfile(exercise);
+      const entry = { exerciseId: 'e', variantKey: rule.variantDetails?.variantKey,
+        sets: [{ weightMode: 'none', weight: 0, measurementType: 'duration', durationSeconds: 30 }] };
+      const workouts = [{ id: 'w', date, completedAt: date, exercises: [entry] }];
+      const { muscles, sessions } = calculateMuscleLoad({ workouts, mapping, now: date });
+      assert.ok(rows.length && sessions[0].sets.length, name);
+      const unit = sessions[0].sets[0].contribution;
+      const visible = Object.values(muscles).filter(m => m.id !== 'chest' && m.rawLoad > 0);
+      assert.equal(visible.length, rows.length, name);
+      for (const row of rows) assert.equal(muscles[row.id].rawLoad, unit * row.weight, name);
+    }
+  }
+});
+
+test('strong assistance follows the automatic floor-pull catalogue identity only', () => {
+  const prior = { ruleSource: 'catalogue', ruleKey: 'Kreuzheben', ruleRevision: 4, status: 'draft_assigned',
+    primary: ['glutes', 'spinal_erectors'], secondary: ['quads', 'hamstrings', 'adductors', 'upper_traps'],
+    stabilizers: ['upper_back', 'lats', 'abs', 'obliques', 'forearm_flexors'] };
+  const row = (name, muscleAssignment) => buildExerciseMuscleProfile({ name, muscleAssignment }).rows.find(r => r.id === 'hamstrings');
+  const hamstrings = row('My renamed lift', prior);
+  assert.equal(hamstrings.role, 'secondary');
+  assert.equal(hamstrings.strengthLabel, 'Stark');
+  assert.equal(hamstrings.weight, MUSCLE_LOAD_DEFAULTS.roleWeights.strongSecondary);
+  assert.ok(hamstrings.weight < row('Beinbeuger liegend').weight);
+  assert.ok(hamstrings.weight > row('Hip Thrust – Maschine').weight);
+  assert.ok(row('Hip Thrust – Maschine').weight > row('Kniebeugen').weight);
+  assert.equal(row('Kreuzheben', { ...prior, status: 'confirmed' }).weight, MUSCLE_LOAD_DEFAULTS.roleWeights.secondary);
+  assert.equal(row('Kreuzheben', { ...prior, ruleSource: 'custom' }).weight, MUSCLE_LOAD_DEFAULTS.roleWeights.secondary);
+});
 
 test('exercise profiles show primary work, assistance and visible light stabilization in descending order', () => {
   const profile = buildExerciseMuscleProfile({ name: 'Kniebeuge - Langhantel' });

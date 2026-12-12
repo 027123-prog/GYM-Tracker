@@ -148,7 +148,7 @@ test('normalizeAppState migriert Namen und bereinigt beschädigte v1-Daten', () 
         status: 'draft_assigned',
         ruleSource: 'catalogue',
         ruleKey: 'Bankdrücken Stange',
-        ruleRevision: 4,
+        ruleRevision: 5,
         primary: ['chest'],
         chestProfile: 'flat',
         secondary: ['triceps', 'front_delts'],

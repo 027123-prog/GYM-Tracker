@@ -113,7 +113,15 @@ Vorherige vergleichbare Einheiten bis 90 Tage berücksichtigen die persönliche
 Progression. Die sichtbare Belastung klingt stündlich mit einer gewählten
 Halbwertszeit von 24 Stunden ab; nur die letzten fünf Tage tragen zur Farbe bei.
 Dies ist eine Darstellungsheuristik, keine gemessene Regenerationsdauer.
-Hauptarbeit, Mitwirkung und Stabilisierung sind unterschiedlich gewichtet.
+Übungsansicht und Muskelkarte verwenden dieselben relativen Gewichte für
+Hauptarbeit (1), starke Mitwirkung (0,75), weitere Mitwirkung (0,35) und
+Stabilisierung (0,08). Beim [Kreuzheben vom Boden](https://pubmed.ncbi.nlm.nih.gov/32107499/)
+gehören vordere und hintere Oberschenkel zur starken Mitwirkung. Beim
+liegenden Beinbeuger ist der hintere Oberschenkel der Hauptmuskel.
+Die Figur zeigt beide Körperseiten mit einer gemeinsamen Farbe. Bei getrennt
+gestoppten [Side Planks](https://pubmed.ncbi.nlm.nih.gov/25177418/) trägt
+jede Seite die Hälfte bei. Ein Wiederholungssatz, der beide Seiten umfasst,
+zählt weiterhin voll.
 Der obere Trapez ist beim Kreuzheben und Low Row als Mitwirkung, bei Row Plate
 und Face Pull als leichte Stabilisierung berücksichtigt. Die Kataloggewichte
 sind vereinfachte Darstellungsregeln; eigene bestätigte Zuordnungen bleiben erhalten.

@@ -12,6 +12,17 @@ test('known exact aliases match while unknown exercises are not guessed from fra
   assert.equal(getExerciseMuscleAssignment({ name: 'Brachio Curls' }).status, 'tentative_variant');
 });
 
+test('named plank surfaces and the external rotation face pull work without a saved catalogue key', () => {
+  const get = name => getExerciseMuscleAssignment({ name });
+  for (const surface of ['glatt', 'rutschfest']) assert.deepEqual(get('Plank weit – ' + surface), get('Plank weit'));
+  assert.deepEqual(get('Face Pull - Außenrotation'), get('Face Pull'));
+  assert.ok(get('Face Pull - Außenrotation').primary.includes('external_rotators'));
+  assert.ok(get('Side Plank').stabilizers.includes('serratus'));
+  for (const name of ['Low Row Plate', 'Row Plate', 'Latzug - Kabelzug']) {
+    assert.ok(get(name).secondary.includes('brachioradialis'), name);
+  }
+});
+
 test('renaming and export/import preserve the assignment identity and all historical sets', () => {
   const state = normalizeAppState({ exercises: [{ id: 'e', name: 'Bankdrücken' }], templates: [], workouts: [
     { id: 'w', date: '2026-10-01', completedAt: '2026-10-01', exercises: [{ id: 'entry', exerciseId: 'e', name: 'Bankdrücken', sets: [{ id: 's', weight: 40, reps: 8 }] }] },
@@ -65,7 +76,7 @@ test('old automatic drafts upgrade their exact known roles, while custom or conf
   assert(upgraded.secondary.includes('quads'));
   assert(upgraded.stabilizers.includes('upper_back'));
   assert.equal(upgraded.ruleSource,'catalogue');
-  assert.equal(upgraded.ruleRevision,4);
+  assert.equal(upgraded.ruleRevision,5);
   assert.deepEqual(getExerciseMuscleAssignment({name:'Mein umbenanntes Heben',muscleAssignment:upgraded}),upgraded);
   const confirmed=getExerciseMuscleAssignment({name:'Kreuzheben',muscleAssignment:{...legacy,status:'confirmed'}});
   assert.deepEqual(confirmed.primary,legacy.primary);
@@ -92,7 +103,7 @@ test('legacy and renamed automatic rowing assignments gain upper trapezius invol
   const snapshot = structuredClone(exercise);
   const updated = getExerciseMuscleAssignment(exercise);
   assert.ok(updated.secondary.includes('upper_traps'));
-  assert.equal(updated.ruleRevision, 4);
+  assert.equal(updated.ruleRevision, 5);
   const renamed = getExerciseMuscleAssignment({ name: 'Mein Rudern', muscleAssignment: { ...old, ruleSource: 'catalogue', ruleKey: 'Low Row Plate', ruleRevision: 3 } });
   assert.ok(renamed.secondary.includes('upper_traps'));
   assert.deepEqual(getExerciseMuscleAssignment({ ...exercise, muscleAssignment: { ...old, status: 'confirmed' } }).secondary, old.secondary);
